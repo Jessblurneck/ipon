@@ -1,0 +1,661 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useApp, deleteTx, updateGoal } from '../lib/store';
+import { flowSeries, fundsOnly, goalStats, goalsOnly, roundUp, totals } from '../lib/calc';
+import { money, pctLabel } from '../lib/format';
+import { fmtDate, humanDays, addDays, relDay, dayKey, monthShort } from '../lib/dates';
+import { t, tn, type Key } from '../lib/i18n';
+import { openSheet, confirmDialog, toast, back, push, setSavingsView, useUI, type SavingsView } from '../lib/ui';
+import { Bar, Button, PageHeader, IconButton, Segmented, cx, tap } from '../components/ui';
+import { GoalRow, TxRow } from '../components/GoalBits';
+import { DeckWalletCard, MASK, cardData } from '../components/WalletCard';
+import { SwipeDeck } from '../components/SwipeDeck';
+import { Sheet } from '../components/Sheet';
+import { PlaceBadge, placeById, placeName, type PlaceGroup } from '../components/Place';
+import { Icon } from '../components/Icon';
+import { FUND_PRESETS } from './Funds';
+import type { Goal, Tx } from '../lib/types';
+import { Hachi } from '../components/Hachi';
+import { EmojiIcon, EmojiText } from '../components/EmojiIcon';
+import { setBalancesHidden, useBalancesHidden } from '../lib/privacy';
+
+type Group = PlaceGroup | 'none';
+const GROUPS: Group[] = ['ewallet', 'bank', 'cash', 'none'];
+const groupOf = (g: Goal): Group => placeById(g.where)?.group ?? 'none';
+
+const openPocket = (g: Goal) => {
+  tap();
+  push(g.kind === 'goal' ? { name: 'goal', id: g.id } : { name: 'fund', id: g.id });
+};
+const editPocket = (g: Goal) => openSheet(g.kind === 'goal' ? { name: 'goal', id: g.id } : { name: 'fund', id: g.id });
+/** The provider (GCash, BPI...) when the pocket has a place, else the pocket's own name. */
+const pocketTitle = (g: Goal) => {
+  const place = placeById(g.where);
+  return place ? placeName(place) : g.name;
+};
+
+/** The bar and legend colour for each "where it's kept" group (tokens in index.css). */
+const GROUP_COLOR: Record<Group, string> = { ewallet: 'var(--split-ewallet)', bank: 'var(--split-bank)', cash: 'var(--split-cash)', none: 'var(--split-none)' };
+
+/**
+ * Wallet tab, one family of three views (Accounts, Goals, Funds), top to bottom: the title and the
+ * view switch; one hero card with the total, the eye toggle, where the money is kept (a split bar
+ * with a labelled legend) or, for goals, the progress toward their targets, and the one primary
+ * action, Add savings; then the pockets as one grouped list (or as the card deck, a small two-state
+ * switch away); then, for accounts and funds, the "Add a fund" presets in a tidy grid.
+ */
+export function Savings() {
+  const s = useApp();
+  const { savingsView: view } = useUI();
+  const tot = useMemo(() => totals(s), [s]);
+  const goals = useMemo(() => goalsOnly(s).map((g) => ({ g, st: goalStats(g, s.txs) })), [s]);
+  const funds = useMemo(() => fundsOnly(s).map((g) => ({ g, st: goalStats(g, s.txs) })), [s]);
+  // shared with Home's pocket and remembered
+  const masked = useBalancesHidden();
+  const [layout, setLayout] = useState<'grid' | 'list'>('list');
+  const [showDone, setShowDone] = useState(false);
+  // the account deck: which card is on top, and the "all accounts" sheet
+  const [deckIdx, setDeckIdx] = useState(0);
+  const [allOpen, setAllOpen] = useState(false);
+  useEffect(() => setDeckIdx(0), [view]);
+
+  const isFunds = view === 'funds';
+  const pool = view === 'goals' ? goals : view === 'funds' ? funds : [...funds, ...goals];
+  const active = pool.filter((x) => !x.st.done);
+  // the list and the deck run e-wallets, banks, cash, then pockets without a place
+  const stack = GROUPS.flatMap((gr) => active.filter((x) => groupOf(x.g) === gr));
+  const done = goals.filter((x) => x.st.done);
+  const archived = s.goals.filter((g) => g.archived);
+  const cash = (n: number) => (masked ? MASK : money(n));
+  const poolTotal = view === 'all' ? tot.total : pool.reduce((a, x) => a + x.st.saved, 0);
+  const split = GROUPS.map((gr) => ({ gr, sum: pool.filter((x) => groupOf(x.g) === gr).reduce((a, x) => a + Math.max(0, x.st.saved), 0), n: pool.filter((x) => groupOf(x.g) === gr).length })).filter((x) => x.n > 0);
+  const splitSum = split.reduce((a, x) => a + x.sum, 0);
+  const share = (n: number) => (splitSum > 0 ? pctLabel((Math.max(0, n) / splitSum) * 100) : '');
+  // saved / target across open goals (each capped at its own target)
+  const goalSum = useMemo(() => {
+    const open = goals.filter((x) => !x.st.done);
+    const target = open.reduce((a, x) => a + x.g.target, 0);
+    const saved = open.reduce((a, x) => a + Math.min(x.g.target, x.st.saved), 0);
+    return { saved, target, pct: target > 0 ? (saved / target) * 100 : 0 };
+  }, [goals]);
+
+  const hasEf = funds.some((x) => x.g.kind === 'emergency');
+  const unused = FUND_PRESETS.filter((p) => (p.kind === 'emergency' ? !hasEf : !s.goals.some((g) => !g.archived && g.name.toLowerCase() === t(p.name).toLowerCase())));
+
+  if (!goals.length && !funds.length && !archived.length)
+    return (
+      <div className="flex flex-col items-center px-6 pt-safe pb-32 text-center">
+        <Hachi mood="think" size={140} className="mt-16" />
+        <h2 className="mt-5 text-[20px] font-bold">{t('goals.emptyTitle')}</h2>
+        <p className="mt-1.5 text-[15px] text-muted-foreground">{t('goals.emptyBody')}</p>
+        <Button className="mt-6" size="lg" icon="plus" onClick={() => openSheet({ name: 'goal' })}>
+          {t('goal.create')}
+        </Button>
+      </div>
+    );
+
+  const listTitle = t(view === 'goals' ? 'savings.goals' : isFunds ? 'savings.funds' : 'wallet.accounts');
+  const createGoalRow = (
+    <button
+      onClick={() => {
+        tap();
+        openSheet({ name: 'goal' });
+      }}
+      className="press flex min-h-[56px] w-full items-center gap-3 px-4 text-left text-[14px] font-semibold text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+    >
+      <span className="grid h-10 w-10 place-items-center rounded-[12px] border border-dashed border-input text-foreground">
+        <Icon name="plus" size={18} />
+      </span>
+      {t('goal.create')}
+    </button>
+  );
+
+  return (
+    <div className="flex min-h-full flex-col gap-6 px-5 pt-safe pb-[calc(96px+env(safe-area-inset-bottom))]">
+      {/* ══ title and the view switch ══ */}
+      <div className="flex flex-col gap-4">
+        <header className="flex min-h-11 items-center pt-1.5">
+          <h1 className="text-[28px] leading-[34px] font-extrabold tracking-[-0.025em]">{t('savings.title')}</h1>
+        </header>
+        <Segmented<SavingsView>
+          value={view}
+          onChange={setSavingsView}
+          options={[
+            { value: 'all', label: t('wallet.accounts') },
+            { value: 'goals', label: t('savings.goals') },
+            { value: 'funds', label: t('savings.funds') },
+          ]}
+        />
+      </div>
+
+      {/* ══ hero: the total (or goal progress), where it is kept, and the one primary action ══ */}
+      <section className="card glow-hero px-5 pt-2.5 pb-5">
+        <div className="-mb-0.5 flex min-h-11 items-center justify-between gap-3">
+          <span className="eyebrow">{view === 'goals' ? t('goals.inGoals') : tn('wallet.across', pool.length)}</span>
+          <button
+            onClick={() => (tap(), setBalancesHidden(!masked))}
+            className="press icon-btn"
+            aria-pressed={masked}
+            aria-label={t('wallet.hide')}
+          >
+            <Icon name={masked ? 'eyeOff' : 'eye'} size={18} />
+          </button>
+        </div>
+
+        {view === 'goals' ? (
+          <>
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <HeroMoney text={cash(goalSum.saved)} />
+              <span className="num text-[14px] font-medium text-muted-foreground">{t('common.of', { amount: cash(goalSum.target) })}</span>
+            </div>
+            <Bar pct={goalSum.pct} height={8} className="mt-4" label={t('wallet.saved', { pct: pctLabel(goalSum.pct) })} />
+            <div className="mt-2 flex justify-between gap-3 text-[13px] leading-[18px] text-muted-foreground">
+              <span className="num font-semibold text-foreground">{t('wallet.saved', { pct: pctLabel(goalSum.pct) })}</span>
+              <span className="num">{t('wallet.toGo', { amount: cash(Math.max(0, goalSum.target - goalSum.saved)) })}</span>
+            </div>
+          </>
+        ) : (
+          <>
+            <HeroMoney text={cash(poolTotal)} />
+            {splitSum > 0 && (
+              <>
+                <div
+                  className="mt-4 flex h-2 w-full gap-[3px] overflow-hidden rounded-full bg-track"
+                  role="img"
+                  aria-label={t('wallet.splitLabel', { parts: split.map((x) => `${t(`wallet.group.${x.gr}` as Key)} ${cash(x.sum)}`).join(', ') })}
+                >
+                  {split
+                    .filter((x) => x.sum > 0)
+                    .map((x) => (
+                      <span key={x.gr} className="h-full min-w-[4px] rounded-full" style={{ flexGrow: x.sum / splitSum, flexBasis: 0, background: GROUP_COLOR[x.gr] }} />
+                    ))}
+                </div>
+                <ul className="mt-3.5 grid grid-cols-2 gap-x-4 gap-y-3" aria-hidden="true">
+                  {split.map((x) => (
+                    <li key={x.gr} className="flex min-w-0 items-start gap-2">
+                      <span className="mt-[5px] h-2 w-2 shrink-0 rounded-full" style={{ background: GROUP_COLOR[x.gr] }} />
+                      <span className="min-w-0">
+                        <span className="block truncate text-[12px] leading-4 text-muted-foreground">{t(`wallet.group.${x.gr}` as Key)}</span>
+                        <span className="num block truncate text-[14px] leading-5 font-semibold">
+                          {cash(x.sum)} <span className="font-medium text-muted-foreground">· {share(x.sum)}</span>
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </>
+        )}
+
+        <button onClick={() => (tap('medium'), openSheet({ name: 'save' }))} className="press ink-pill mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full text-[15px]">
+          <Icon name="plus" size={18} stroke={2.2} />
+          {t('save.title')}
+        </button>
+      </section>
+
+      {/* ══ the pockets: one grouped list (or the card deck) ══ */}
+      {(stack.length > 0 || view !== 'funds') && (
+        <section className="flex flex-col gap-3">
+          <div className="flex min-h-11 items-center justify-between gap-3">
+            <h2 className="section-title">
+              {listTitle} <span className="num font-semibold text-muted-foreground">{stack.length}</span>
+            </h2>
+            {view !== 'goals' && stack.length > 1 && <ViewSwitch value={layout} onChange={setLayout} />}
+          </div>
+
+          {view === 'goals' ? (
+            <div className="list-card">
+              {active.map(({ g, st }) => (
+                <GoalRow key={g.id} goal={g} st={st} detail />
+              ))}
+              {createGoalRow}
+            </div>
+          ) : layout === 'grid' && stack.length > 1 ? (
+            <SwipeDeck
+              items={stack}
+              getKey={(x) => x.g.id}
+              label={listTitle}
+              describe={(x) => `${pocketTitle(x.g)}, ${cash(x.st.saved)}`}
+              cardHeight={140}
+              peek={14}
+              dim={[1, 1]}
+              veil={[0.7, 0.84]}
+              index={deckIdx}
+              onIndexChange={setDeckIdx}
+              onCounterClick={() => setAllOpen(true)}
+              counterLabel={t('deck.showAll')}
+              renderCard={({ g, st }) => (
+                // cards behind the top one are inert, so only the top card's tap and menu respond
+                <DeckWalletCard data={cardData(g, st)} label={`${pocketTitle(g)}, ${g.name}, ${cash(st.saved)}`} masked={masked} onClick={() => openPocket(g)} onAdd={() => openSheet({ name: 'save', goalId: g.id })} onMenu={() => editPocket(g)} />
+              )}
+            />
+          ) : (
+            <div className="list-card">
+              {stack.map(({ g, st }) => (
+                <PocketRow key={g.id} g={g} sub={share(st.saved)} amount={cash(st.saved)} onClick={() => openPocket(g)} chevron />
+              ))}
+              {!isFunds && createGoalRow}
+            </div>
+          )}
+        </section>
+      )}
+
+      {view !== 'funds' && done.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <button
+            onClick={() => {
+              tap();
+              setShowDone(!showDone);
+            }}
+            aria-expanded={showDone}
+            className="press -my-[11px] flex h-11 w-full items-center justify-between text-left"
+          >
+            <span className="section-title">{t('goals.completed', { n: done.length })}</span>
+            <Icon name={showDone ? 'up' : 'down'} size={18} className="text-muted-foreground" />
+          </button>
+          {showDone && (
+            <div className="list-card">
+              {done.map(({ g, st }) => (
+                <GoalRow key={g.id} goal={g} st={st} detail />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {view !== 'funds' && archived.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="section-title">{t('goals.archived')}</h2>
+          <div className="list-card">
+            {archived.map((g) => (
+              <div key={g.id} className="flex min-h-[56px] items-center gap-3 px-4">
+                <EmojiIcon emoji={g.emoji} size={18} className="shrink-0 text-muted-foreground" />
+                <span className="flex-1 truncate text-[15px] font-semibold text-muted-foreground">
+                  <EmojiText text={g.name} />
+                </span>
+                <button className="press -mr-2 h-11 px-2 text-[13px] font-semibold text-foreground" onClick={() => updateGoal(g.id, { archived: false })}>
+                  {t('common.restore')}
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* ══ add a fund: a short heading, one helper line and the presets in a tidy grid ══ */}
+      {view !== 'goals' && (
+        <section className="card px-4 pt-4 pb-4">
+          <h2 className="section-title">{t('funds.quickAdd')}</h2>
+          <p className="mt-0.5 text-[13px] leading-[18px] text-muted-foreground">{t('funds.quickAddSub')}</p>
+          <div className="mt-3.5 grid grid-cols-3 gap-2">
+            {unused.map((p) => (
+              <button
+                key={p.id}
+                onClick={() => {
+                  tap();
+                  openSheet({ name: 'fund', preset: p.id });
+                }}
+                className="press flex h-[72px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-[16px] bg-muted px-1 text-[13px] leading-4 font-semibold hover:bg-accent"
+              >
+                <EmojiIcon emoji={p.emoji} size={20} />
+                <span className="max-w-full truncate">{t(p.name)}</span>
+              </button>
+            ))}
+            <button
+              onClick={() => (tap(), openSheet({ name: 'fund' }))}
+              className="press flex h-[72px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-[16px] border border-dashed border-input px-1 text-[13px] leading-4 font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <Icon name="plus" size={20} />
+              <span className="max-w-full truncate">{t('funds.custom')}</span>
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* ── every account in the deck; picking one puts it on top (outside the sections, so it
+          stacks above the deck) ── */}
+      <Sheet open={allOpen && layout === 'grid' && view !== 'goals'} onClose={() => setAllOpen(false)} title={listTitle}>
+        <div className="list-card mb-4">
+          {stack.map(({ g, st }, i) => (
+            <PocketRow
+              key={g.id}
+              g={g}
+              sub={share(st.saved)}
+              amount={cash(st.saved)}
+              current={i === deckIdx}
+              onClick={() => {
+                tap();
+                setDeckIdx(i);
+                setAllOpen(false);
+              }}
+            />
+          ))}
+        </div>
+      </Sheet>
+    </div>
+  );
+}
+
+/** List or cards: a small two-state switch (a soft track, the chosen icon on a white thumb). */
+function ViewSwitch({ value, onChange }: { value: 'grid' | 'list'; onChange: (v: 'grid' | 'list') => void }) {
+  return (
+    <div role="group" aria-label={t('wallet.viewAs')} className="flex h-11 items-center gap-2 rounded-full bg-accent p-1">
+      {(['list', 'grid'] as const).map((l) => (
+        <button
+          key={l}
+          onClick={() => {
+            tap();
+            onChange(l);
+          }}
+          aria-pressed={value === l}
+          aria-label={t(l === 'grid' ? 'wallet.grid' : 'wallet.listView')}
+          className={cx('press', value === l ? 'icon-btn' : 'icon-btn-ghost')}
+        >
+          <Icon name={l === 'grid' ? 'wallet' : 'list'} size={18} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A hero money figure, 40/800, with the centavos (when shown) smaller and dimmed. */
+function HeroMoney({ text }: { text: string }) {
+  const m = /^(.*?)(\.\d{2})$/.exec(text);
+  return (
+    <span className="num truncate text-[40px] leading-[46px] font-extrabold tracking-[-0.04em]">
+      {m ? m[1] : text}
+      {m && <span className="text-[24px] text-muted-foreground">{m[2]}</span>}
+    </span>
+  );
+}
+
+/**
+ * One pocket as a list row: the provider logo (or the pocket's icon) on a tile, the provider (or
+ * pocket) name, the pocket and its type underneath, the balance with its share of the total on the
+ * right, and a chevron (or a check for the current card in the deck's "all accounts" sheet).
+ */
+function PocketRow({ g, sub, amount, onClick, current, chevron }: { g: Goal; sub?: string; amount: string; onClick: () => void; current?: boolean; chevron?: boolean }) {
+  const place = placeById(g.where);
+  const kind = place ? t(`wallet.kind.${place.group}` as Key) : t(g.kind === 'goal' ? 'wallet.goalCard' : 'wallet.fundCard');
+  return (
+    <button onClick={onClick} aria-current={current || undefined} className={cx('press flex min-h-[68px] w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/60', current && 'bg-muted/60')}>
+      {place ? (
+        <PlaceBadge place={place} size={40} />
+      ) : (
+        <span className="chip h-10 w-10 text-foreground">
+          <EmojiIcon emoji={g.emoji} size={20} />
+        </span>
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] leading-5 font-semibold">
+          <EmojiText text={place ? placeName(place) : g.name} />
+        </span>
+        <span className="block truncate text-[13px] leading-[18px] text-muted-foreground">
+          <EmojiText text={place ? `${g.name} · ${kind}` : kind} />
+        </span>
+      </span>
+      <span className="flex shrink-0 flex-col items-end">
+        <span className="num text-[15px] leading-5 font-bold">{amount}</span>
+        {sub && <span className="num text-[12px] leading-4 text-muted-foreground">{sub}</span>}
+      </span>
+      {current ? <Icon name="check" size={16} stroke={2.4} className="-mr-1 shrink-0" /> : chevron && <Icon name="right" size={16} className="-mr-1 shrink-0 text-muted-foreground" />}
+    </button>
+  );
+}
+
+/** Transactions grouped by day, newest first, in one list card, with delete confirmation. */
+export function HistoryList({ txs, showGoal = false }: { txs: Tx[]; showGoal?: boolean }) {
+  const s = useApp();
+  const grouped: { day: string; items: Tx[] }[] = [];
+  for (const tx of txs) {
+    const k = dayKey(tx.date);
+    const last = grouped[grouped.length - 1];
+    if (last && last.day === k) last.items.push(tx);
+    else grouped.push({ day: k, items: [tx] });
+  }
+  if (!grouped.length) return <p className="card p-6 text-center text-[15px] text-muted-foreground">{t('history.empty')}</p>;
+  return (
+    <div className="list-card">
+      {grouped.map((grp) => (
+        <div key={grp.day} className="px-4 pt-3 pb-0.5">
+          <p className="text-[12px] font-semibold text-muted-foreground">{relDay(grp.items[0].date)}</p>
+          <div className="divide-y divide-border">
+            {grp.items.map((tx) => (
+              <TxRow
+                key={tx.id}
+                tx={tx}
+                goal={s.goals.find((g) => g.id === tx.goalId)}
+                showGoal={showGoal}
+                showDate={false}
+                onDelete={() => void removeTx(tx)}
+              />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+async function removeTx(tx: Tx) {
+  const ok = await confirmDialog({
+    title: t('history.deleteTitle'),
+    message: t(tx.type === 'deposit' ? 'history.deleteIn' : 'history.deleteOut', { amount: money(tx.amount) }),
+    confirm: t('common.delete'),
+    danger: true,
+  });
+  if (ok) {
+    deleteTx(tx.id);
+    toast({ text: t('history.deleted') });
+  }
+}
+
+/** "Recent": the latest few entries in one list card; "See all" expands to the full, day-grouped list. */
+export function RecentList({ txs }: { txs: Tx[] }) {
+  const s = useApp();
+  const [all, setAll] = useState(false);
+  return (
+    <section className="flex flex-col gap-2.5">
+      <div className="flex min-h-[22px] items-center justify-between">
+        <h2 className="section-title">{t('home.recent')}</h2>
+        {txs.length > 3 && (
+          <button onClick={() => (tap(), setAll(!all))} className="press -my-[11px] flex h-11 items-center px-0.5 text-[13px] font-semibold text-muted-foreground hover:text-foreground">
+            {all ? t('history.title') : t('common.seeAll')}
+          </button>
+        )}
+      </div>
+      {all ? (
+        <HistoryList txs={txs} />
+      ) : txs.length ? (
+        <div className="list-card">
+          {txs.slice(0, 3).map((tx) => (
+            <div key={tx.id} className="px-4">
+              <TxRow tx={tx} goal={s.goals.find((g) => g.id === tx.goalId)} showGoal={false} onDelete={() => void removeTx(tx)} />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="card p-6 text-center text-[15px] text-muted-foreground">{t('history.empty')}</p>
+      )}
+    </section>
+  );
+}
+
+/** Sticky bottom bar on a pocket's page: "Take out" (outline) and "Add savings" (black). */
+export function PocketBar({ goal, saved, amount }: { goal: Goal; saved: number; amount?: number }) {
+  return (
+    <div className="sticky bottom-0 z-10 grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2.5 border-t border-border bg-background px-5 pt-3 pb-[max(20px,env(safe-area-inset-bottom))]">
+      <Button size="lg" variant="outline" disabled={saved <= 0} onClick={() => openSheet({ name: 'save', goalId: goal.id, kind: 'withdraw' })}>
+        {t('fund.takeOut')}
+      </Button>
+      <Button size="lg" onClick={() => (tap('medium'), openSheet({ name: 'save', goalId: goal.id, amount }))}>
+        {t('save.title')}
+      </Button>
+    </div>
+  );
+}
+
+/** Where the pocket's money is kept, as a small badge and name. */
+export function KeptIn({ goal }: { goal: Goal }) {
+  const place = placeById(goal.where);
+  if (!place) return null;
+  return (
+    <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
+      <PlaceBadge place={place} size={20} />
+      {placeName(place)}
+    </p>
+  );
+}
+
+export function GoalDetail({ id }: { id: string }) {
+  const s = useApp();
+  const goal = s.goals.find((g) => g.id === id);
+  const st = goal ? goalStats(goal, s.txs) : null;
+  const history = useMemo(() => s.txs.filter((x) => x.goalId === id).sort((a, b) => b.date.localeCompare(a.date)), [s.txs, id]);
+  const flows = useMemo(() => flowSeries(s.txs, id, 6), [s.txs, id]);
+  const suggested = st?.daily ?? (st?.pace ? Math.round(st.pace) : 100);
+  const [whatIf, setWhatIf] = useState<number | null>(null);
+  if (!goal || !st) return <PageHeader title={t('goal.title')} />;
+
+  const perDay = whatIf ?? Math.max(10, Math.round(suggested / 10) * 10);
+  const maxSlider = Math.max(500, Math.ceil((suggested * 3) / 100) * 100);
+  const wiDays = st.remaining > 0 ? Math.ceil(st.remaining / perDay) : 0;
+  const wiEta = addDays(new Date(), wiDays);
+  const wiDiff = st.daysLeft != null ? st.daysLeft - wiDays : null;
+
+  const avg = flows.reduce((sum, x) => sum + x.inflow, 0) / flows.length;
+  const maxIn = Math.max(1, ...flows.map((x) => x.inflow));
+  const statusKey: Record<typeof st.status, Key> = { done: 'status.done', ontrack: 'status.ontrack', behind: 'status.behind', open: 'status.open', new: 'status.new' };
+  const finish =
+    st.eta && st.pace
+      ? t('goal.finishAt', { pace: money(st.pace), date: fmtDate(st.eta, true) }) + (st.aheadDays != null ? ' ' + t(st.aheadDays >= 0 ? 'goal.finishEarly' : 'goal.finishLate', { time: humanDays(Math.abs(st.aheadDays)) }) : '')
+      : t('goal.finishNone');
+
+  return (
+    <div className="flex min-h-full flex-col">
+      <PageHeader title={t('goal.title')} muted right={<IconButton icon="edit" label={t('goal.edit')} onClick={() => openSheet({ name: 'goal', id: goal.id })} />} />
+      <div className="flex flex-1 flex-col gap-6 px-5 pt-1 pb-6">
+        {/* ── name, saved of target, progress ── */}
+        <section className="flex flex-col gap-1.5">
+          <h1 className="text-[26px] leading-8 font-bold tracking-[-0.03em]">
+            <EmojiText text={goal.name} />
+          </h1>
+          <KeptIn goal={goal} />
+          <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
+            <span className="money-xl">{money(st.saved)}</span>
+            <span className="num text-[15px] text-muted-foreground">{t('common.of', { amount: money(goal.target) })}</span>
+          </div>
+          <Bar pct={st.pct} height={8} className="mt-2.5" label={t('wallet.saved', { pct: pctLabel(st.pct) })} />
+          <div className="mt-1 flex justify-between gap-3 text-[13px] text-muted-foreground">
+            <span className="num">{t('wallet.saved', { pct: pctLabel(st.pct) })}</span>
+            <span className="num">{st.done ? (goal.completedAt ? t('goal.completedOn', { date: fmtDate(goal.completedAt) }) : t('status.done')) : t('wallet.toGo', { amount: money(st.remaining) })}</span>
+          </div>
+        </section>
+
+        {/* ── your plan ── */}
+        {!st.done && (
+          <section className="card flex flex-col gap-3.5 px-5 py-[18px]">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="section-title">{t('goal.yourPlan')}</h2>
+              <span className="text-[13px] text-muted-foreground">{goal.deadline ? t('goal.by', { date: fmtDate(goal.deadline, true) }) : t('goal.noDeadline')}</span>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              {(
+                [
+                  ['plan.daily', st.daily],
+                  ['plan.weekly', st.weekly],
+                  ['plan.monthly', st.monthly],
+                ] as [Key, number | null][]
+              ).map(([k, v]) => (
+                <div key={k} className="flex min-w-0 flex-col gap-0.5">
+                  <span className="num truncate text-[20px] leading-[26px] font-bold tracking-[-0.02em]">{v != null ? money(Math.ceil(v), { cents: false, compact: v >= 100000 }) : '—'}</span>
+                  <span className="text-[12px] text-muted-foreground">{t(k)}</span>
+                </div>
+              ))}
+            </div>
+            <div className="flex items-start gap-2.5 rounded-[12px] bg-muted px-3 py-2.5 text-[13px] leading-[18px] font-medium text-foreground">
+              <Icon name="clock" size={18} className="mt-px shrink-0" />
+              <span>
+                <b className="font-bold">{t(statusKey[st.status])}.</b> {finish}
+              </span>
+            </div>
+          </section>
+        )}
+
+        <RecentList txs={history} />
+
+        {/* ── what if ── */}
+        {!st.done && (
+          <section className="card flex flex-col gap-2 p-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="section-title">{t('goal.whatIf')}</h2>
+              <p className="num text-[18px] font-bold tracking-tight">
+                {money(perDay)}
+                <span className="text-[13px] font-semibold text-muted-foreground">{t('unit.slashDay')}</span>
+              </p>
+            </div>
+            <input
+              type="range"
+              min={10}
+              max={maxSlider}
+              step={10}
+              value={perDay}
+              onChange={(e) => setWhatIf(Number(e.target.value))}
+              style={{ ['--fill' as string]: `${((perDay - 10) / (maxSlider - 10)) * 100}%` }}
+              aria-label={t('goal.whatIf')}
+            />
+            <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+              <div>
+                <p className="text-[12px] text-muted-foreground">{t('goal.youFinish')}</p>
+                <p className="text-[15px] font-semibold">{fmtDate(wiEta, true)}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-[12px] text-muted-foreground">{t('goal.fromNow', { time: humanDays(wiDays) })}</p>
+                {wiDiff != null && <p className={cx('text-[13px] font-bold', wiDiff >= 0 ? 'text-success' : 'text-destructive')}>{t(wiDiff >= 0 ? 'goal.early' : 'goal.late', { time: humanDays(Math.abs(wiDiff)) })}</p>}
+              </div>
+            </div>
+            <p className="text-[12px] text-muted-foreground">{t('goal.equals', { week: money(roundUp(perDay * 7)), month: money(roundUp(perDay * 30)) })}</p>
+          </section>
+        )}
+
+        {/* ── saving analytics ── */}
+        <section className="card p-4">
+          <h2 className="section-title">{t('goal.analytics')}</h2>
+          <p className="num mt-0.5 text-[13px] text-muted-foreground">{t('goal.avgMonth', { amount: money(Math.round(avg)) })}</p>
+          <div className="mt-4 flex h-[120px] gap-3">
+            {flows.map((x, i) => {
+              const last = i === flows.length - 1;
+              return (
+                <div key={i} className="flex flex-1 flex-col items-center gap-2">
+                  <div className="flex w-full flex-1 items-end justify-center">
+                    <div className={cx('w-full max-w-[28px] rounded-[8px]', last ? 'bg-honey' : 'bg-track')} style={{ height: `${Math.max(4, (x.inflow / maxIn) * 100)}%` }} title={money(x.inflow)} />
+                  </div>
+                  <span className={cx('text-[12px]', last ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{monthShort(x.month.getMonth())}</span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <Button
+          variant="ghost"
+          block
+          icon="archive"
+          className="text-muted-foreground"
+          onClick={async () => {
+            const ok = await confirmDialog({ title: t('goal.archiveTitle', { name: goal.name }), message: t('goal.archiveBody'), confirm: t('common.archive') });
+            if (ok) {
+              back();
+              setTimeout(() => updateGoal(goal.id, { archived: true }), 250);
+              toast({ text: t('goal.archived') });
+            }
+          }}
+        >
+          {t('goal.archive')}
+        </Button>
+      </div>
+
+      <PocketBar goal={goal} saved={st.saved} amount={st.done ? undefined : st.daily ?? undefined} />
+    </div>
+  );
+}

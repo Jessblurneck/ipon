@@ -1,0 +1,127 @@
+/*
+ * Segmented control (Segmented in src/components/ui.tsx): a soft 44px track (14px radius) with 4px
+ * of inner padding and one white thumb that springs under the selected label. The track colour comes
+ * from a bg-* utility on the element (bg-accent by default).
+ */
+.seg {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--seg-n), minmax(0, 1fr));
+  height: 44px;
+  padding: 4px;
+  border-radius: 14px;
+}
+
+.seg-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / var(--seg-n));
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px rgb(17 17 19 / 0.05), 0 1px 2px rgb(17 17 19 / 0.08), 0 4px 12px -4px rgb(17 17 19 / 0.16);
+  transform: translateX(calc(var(--seg-i) * 100%)) scale(var(--seg-s, 1));
+  transition: transform 420ms cubic-bezier(0.34, 1.36, 0.64, 1);
+  pointer-events: none;
+}
+.seg[data-pressed] .seg-thumb {
+  --seg-s: 0.97;
+}
+.dark .seg-thumb {
+  background: var(--input); /* a raised surface on the dark track */
+  box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.4), 0 1px 1px rgb(0 0 0 / 0.25);
+}
+
+.seg-tab {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: color 160ms ease;
+}
+/* 44px tall hit area on the 36px segment */
+.seg-tab::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+.seg-tab:hover {
+  color: var(--foreground);
+}
+.seg-tab[aria-selected="true"] {
+  color: var(--foreground);
+}
+.seg-tab:focus-visible {
+  outline-offset: 0;
+}
+
+.seg-label {
+  display: inline-grid;
+  min-width: 0;
+  max-width: 100%;
+}
+.seg-label > * {
+  grid-area: 1 / 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.seg-tab[aria-selected="true"] .seg-text {
+  font-weight: 700;
+}
+.seg-bold {
+  font-weight: 700;
+  visibility: hidden;
+}
+
+/* Dark variant (the Wallet hero): a glass track, a white pill thumb with ink text 15/500, the
+   other labels at 60% white. */
+.seg-dark {
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+}
+.seg-dark .seg-thumb,
+.dark .seg-dark .seg-thumb {
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+}
+.seg-dark .seg-tab {
+  border-radius: 9999px;
+  font-size: 15px;
+  line-height: 20px;
+  color: rgb(255 255 255 / 0.6);
+}
+.seg-dark .seg-tab:hover {
+  color: #ffffff;
+}
+.seg-dark .seg-tab[aria-selected="true"] {
+  color: #0b0b0c;
+}
+.seg-dark .seg-tab[aria-selected="true"] .seg-text,
+.seg-dark .seg-bold {
+  font-weight: 500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seg-thumb,
+  .seg-tab {
+    transition: none;
+  }
+}

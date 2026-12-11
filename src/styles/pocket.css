@@ -1,0 +1,397 @@
+/*
+ * The wallet pocket (src/components/WalletPocket.tsx) on Home. Three layers, back to front: the
+ * charcoal back, the account cards in their brand colours (clipped to the pocket's bottom, shaded
+ * where they go down into the slot), and the matte charcoal front (an SVG outline with a thumb
+ * notch, a faint grain, a clean lit edge and fine grey stitching) carrying the total and the eye.
+ * The hide / show choreography runs on the cards' transform through the Web Animations API; the
+ * figures only cross-fade (opacity), so the whole thing stays on the compositor.
+ */
+
+/* every layer is anchored to the pocket's bottom, so the pocket can shrink when the cards are tucked
+   in (its height eases while the cards are down inside) */
+.pocket {
+  position: relative;
+  isolation: isolate;
+  transition: height 520ms cubic-bezier(0.34, 1.2, 0.64, 1);
+}
+
+/* the charcoal back: darker, the inside of the wallet */
+.pocket-back-clip {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 0 0 32px 32px;
+}
+.pocket-back {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: calc(100% - var(--back-top));
+  bottom: 0;
+  border-radius: 26px 26px 32px 32px;
+  background:
+    radial-gradient(120% 60% at 20% 0%, rgb(255 255 255 / 0.06), transparent 60%),
+    linear-gradient(180deg, #232327 0%, #161618 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    inset 0 0 0 1px rgb(0 0 0 / 0.4),
+    inset 0 -18px 30px -18px rgb(0 0 0 / 0.5);
+}
+.pocket-back-stitch {
+  position: absolute;
+  inset: 8px 8px 0;
+  border: 1px dashed rgb(255 255 255 / 0.16);
+  border-bottom: 0;
+  border-radius: 19px 19px 0 0;
+}
+
+/* the clip box reaches above the pocket so an overshooting card is never cut */
+.pocket-cards {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  top: calc(var(--over) * -1);
+  bottom: 0;
+  overflow: hidden;
+  border-radius: 0 0 32px 32px;
+  pointer-events: none;
+}
+
+/* the soft shade inside the slot: cards darken a little as they go down into the pocket */
+.pocket-slot-shade {
+  position: absolute;
+  z-index: 10;
+  left: 10px;
+  right: 10px;
+  bottom: calc(var(--front-h) - 6px);
+  height: 26px;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgb(0 0 0 / 0) 0%, rgb(0 0 0 / 0.2) 55%, rgb(0 0 0 / 0.45) 100%);
+  border-radius: 6px 6px 0 0;
+}
+
+.pocket-card {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  /* a button centres its content vertically; the identifying row must sit at the card's top */
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  overflow: hidden;
+  border-radius: 18px;
+  text-align: left;
+  pointer-events: auto;
+  transform-origin: 50% 0;
+  will-change: transform;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    inset 0 0 0 1px rgb(255 255 255 / 0.08),
+    0 -6px 16px -8px rgb(0 0 0 / 0.45);
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* one large faint ring on the card face, like a printed card */
+.pocket-card-ring {
+  position: absolute;
+  right: -46px;
+  top: -70px;
+  width: 170px;
+  height: 170px;
+  border-radius: 9999px;
+  border: 22px solid rgb(255 255 255 / 0.08);
+  pointer-events: none;
+}
+
+.pocket-card-row {
+  position: relative;
+  display: flex;
+  height: 50px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px 0 12px;
+  transition: opacity 0.15s ease;
+}
+.pocket-card:active .pocket-card-row {
+  opacity: 0.7;
+}
+.pocket-badge {
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.9);
+  --tw-ring-shadow: 0 0 #0000;
+}
+.pocket-emoji {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.9);
+  color: #111113;
+}
+.pocket-card-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.pocket-card-amt {
+  flex-shrink: 0;
+  justify-items: end;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 700;
+}
+.pocket-card-amt .pocket-mask {
+  letter-spacing: 0.14em;
+  opacity: 0;
+}
+
+/* figure swap: the real value and its dots share one grid cell and cross-fade */
+.pocket-swap {
+  display: inline-grid;
+}
+.pocket-swap > * {
+  grid-area: 1 / 1;
+  transition:
+    opacity 280ms ease,
+    transform 420ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+.pocket-mask {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.pocket[data-hidden] .pocket-real {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+.pocket[data-hidden] .pocket-mask,
+.pocket[data-hidden] .pocket-card-amt .pocket-mask {
+  opacity: 1;
+  transform: none;
+}
+
+/* the charcoal front */
+.pocket-front {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--front-h);
+  color: #ffffff;
+}
+.pocket-front::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 30px 12px 0;
+  border-radius: 32px;
+  box-shadow: var(--shadow-hero);
+}
+.pocket-shape {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.pocket-grain {
+  mix-blend-mode: soft-light;
+  opacity: 0.06;
+}
+.pocket-stitch {
+  stroke: rgb(255 255 255 / 0.26);
+}
+
+/* a small debossed maker's mark, top left inside the stitching */
+.pocket-brand {
+  position: absolute;
+  left: 26px;
+  top: 21px;
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  color: rgb(0 0 0 / 0.6);
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.1);
+}
+
+/* the face: the total on the left, the eye on the right, inside the stitching */
+.pocket-face {
+  position: absolute;
+  left: 20px;
+  right: 18px;
+  bottom: 20px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pocket-total {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  border-radius: 14px;
+  text-align: left;
+  color: inherit;
+  transition: opacity 0.15s ease;
+}
+.pocket-total:active {
+  opacity: 0.75;
+}
+.pocket-total-label {
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 600;
+  color: rgb(255 255 255 / 0.72);
+}
+.pocket-total-fig {
+  max-width: 100%;
+  margin-top: 2px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+  /* pressed into the front: a dark lip above, a lit lip below */
+  text-shadow:
+    0 -1px 0 rgb(0 0 0 / 0.4),
+    0 1px 0 rgb(255 255 255 / 0.08);
+}
+.pocket-total-fig .pocket-mask-dots {
+  margin-left: 6px;
+  font-size: 0.5em;
+  letter-spacing: 0.18em;
+  vertical-align: middle;
+  opacity: 0.85;
+}
+.pocket-total-cents {
+  color: rgb(255 255 255 / 0.55);
+}
+.pocket-month {
+  display: inline-flex;
+  height: 24px;
+  margin-top: 8px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px 0 7px;
+  border-radius: 9999px;
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 700;
+  color: #c4f0d2;
+  background: rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 0 0 1px rgb(196 240 210 / 0.16);
+}
+.pocket-month[data-down] {
+  color: #ffcdc4;
+  background: rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 0 0 1px rgb(255 205 196 / 0.16);
+}
+
+/* the eye: a round charcoal button on the app's one round-button size (--rbtn, 36px), with the
+   same 44px hit area as every other round button */
+.pocket-tag {
+  position: relative;
+  display: grid;
+  width: var(--rbtn);
+  height: var(--rbtn);
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 9999px;
+  color: #ffffff;
+  --icon-duo: var(--honey);
+  background: radial-gradient(120% 120% at 30% 20%, #45454c 0%, #2c2c31 55%, #202024 100%);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.12),
+    inset 0 1px 0 rgb(255 255 255 / 0.18);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.pocket-tag::after {
+  content: "";
+  position: absolute;
+  inset: calc((var(--rbtn) - var(--hit)) / 2);
+  border-radius: 9999px;
+}
+.pocket-tag:active {
+  transform: scale(0.92);
+}
+.pocket-tag-icon {
+  display: grid;
+}
+.pocket-eye-icon {
+  grid-area: 1 / 1;
+  display: grid;
+  opacity: 0;
+  transform: scale(0.6) rotate(-30deg);
+  transition:
+    opacity 0.2s ease,
+    transform 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.pocket-eye-icon[data-on] {
+  opacity: 1;
+  transform: none;
+}
+.pocket-front :focus-visible {
+  outline-color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pocket {
+    transition: none;
+  }
+  .pocket-swap > *,
+  .pocket-eye-icon {
+    transition: opacity 240ms ease;
+    transform: none !important;
+  }
+  .pocket-tag,
+  .pocket-tag:active {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* ── dark mode glow ──
+   The wallet sits on a soft, warm light: a wide radial layer behind the pocket (already soft, so
+   nothing is blurred at run time) that fades out well inside the screen padding. It dims while the
+   balances are hidden and eases back on reveal, by opacity only. Each account card lets a little of
+   its own colour spill onto the charcoal beside it. Strength: --glow-ambient and --glow-brand. */
+.pocket-glow {
+  display: none;
+}
+.dark .pocket-glow {
+  display: block;
+  position: absolute;
+  z-index: -1;
+  left: -18px;
+  right: -18px;
+  top: 10%;
+  bottom: -60px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side at 50% 58%, var(--glow-ambient) 0%, color-mix(in srgb, var(--glow-ambient) 70%, transparent) 55%, color-mix(in srgb, var(--glow-ambient) 25%, transparent) 80%, transparent 100%);
+  pointer-events: none;
+  transition: opacity 520ms ease;
+}
+.dark .pocket[data-hidden] .pocket-glow {
+  opacity: 0.35;
+}
+.dark .pocket-card {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    inset 0 0 0 1px rgb(255 255 255 / 0.08),
+    0 -6px 16px -8px rgb(0 0 0 / 0.45),
+    0 0 22px -5px color-mix(in srgb, var(--card-glow, transparent) var(--glow-brand), transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pocket-glow {
+    transition: none;
+  }
+}

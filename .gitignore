@@ -1,0 +1,30 @@
+node_modules
+dist
+*.log
+.DS_Store
+android/app/build
+ios/App/Pods
+
+# --- Local-only folders (keep the repository small and private-safe) ---
+/src.backup-*/
+/design-shots/
+/release/
+/icon-source/
+/.impeccable/
+/.netlify/
+
+# Native iOS project: generated in CI by "npx cap add ios" (.github/workflows/ios-build.yml).
+# Anchored to the root so resources/ios (the committed app icon) is still tracked.
+/ios/
+
+# Android build output and machine-specific settings
+android/app/build
+android/.gradle
+android/build
+android/local.properties
+
+# Build products and secrets
+*.apk
+*.ipa
+.env
+.env.*

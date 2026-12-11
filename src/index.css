@@ -1,0 +1,754 @@
+@import "tailwindcss";
+/* Plus Jakarta Sans (variable) for text and figures, with Inter behind it for any glyph Jakarta
+   lacks (such as the peso sign). Both are bundled locally for offline use. */
+@import "@fontsource-variable/plus-jakarta-sans/wght.css";
+@import "@fontsource-variable/inter/opsz.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * IPON theme ("white, black and honey"): a very light neutral grey ground, white cards with large
+ * radii, hairline dividers and one soft neutral shadow, near-black ink for text, figures, icons and
+ * the primary (black) buttons, neutral grey secondary text. Honey yellow is the bee accent and only
+ * marks meaning: the active tab, streak and hive cells, small progress and "saved" marks, Hachi.
+ * Green marks gains, red marks money out. The Home wallet is matte charcoal. Token names follow
+ * shadcn/ui; Tailwind utilities are generated from them.
+ *
+ * Contrast (WCAG 2.x, checked): ink on white 18.9:1 and on the ground 17.3:1; muted text on white
+ * 5.3:1 and on the ground 4.9:1; white on the ink button 18.9:1; ink on honey 11.8:1; success on
+ * white 5.0:1; destructive on white 5.1:1; honey-deep marks on white 3.3:1. Honey is never text on
+ * white (1.6:1). Dark: text 18.1:1, muted 6.9:1 on cards, honey on cards 11.1:1.
+ */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  /* app-specific additions, added the shadcn way */
+  --color-success: var(--success);
+  --color-success-tint: var(--success-tint);
+  --color-honey: var(--honey);
+  --color-honey-foreground: var(--honey-foreground);
+  --color-hero: var(--hero);
+  --color-hero-foreground: var(--hero-foreground);
+  --color-hero-muted: var(--hero-muted);
+  --color-honey-tint: var(--honey-tint);
+  --color-honey-ink: var(--honey-ink);
+  --color-honey-deep: var(--honey-deep);
+  --color-track: var(--track);
+  --color-faint: var(--faint);
+  --color-ground: var(--background);
+
+  /* radii: chips 12px, keys 16px, cards 20px, sheets 28px, pills and circles full */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: var(--radius);
+  --radius-xl: 20px;
+  --radius-2xl: 24px;
+  --radius-3xl: 28px;
+
+  /* surfaces lift off the ivory ground with one soft, warm shadow; floating layers (sheets,
+     toasts, dialogs, the tab bar) get a deeper one */
+  --shadow-sm: var(--shadow-soft);
+  --shadow: var(--shadow-soft);
+  --shadow-md: var(--shadow-soft);
+  --shadow-lg: var(--shadow-float);
+  --shadow-xl: var(--shadow-float);
+  --shadow-2xl: var(--shadow-float);
+
+  --font-sans: "Plus Jakarta Sans Variable", "Inter Variable", "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-sans);
+  /* headings and figures may go bold; nothing heavier than 800 */
+  --font-weight-black: 800;
+  --font-weight-extrabold: 800;
+  --font-weight-bold: 700;
+}
+
+:root {
+  --radius: 16px;
+  --background: #f5f5f7; /* very light neutral grey ground */
+  --foreground: #111113; /* near-black ink */
+  --card: #ffffff;
+  --card-foreground: #111113;
+  --popover: #ffffff;
+  --popover-foreground: #111113;
+  --primary: #111113; /* black: primary buttons, selected states */
+  --primary-foreground: #ffffff;
+  --secondary: #f2f2f4;
+  --secondary-foreground: #111113;
+  --muted: #f2f2f4; /* soft neutral fill */
+  --muted-foreground: #6b6b73; /* neutral grey */
+  --faint: #a1a1aa;
+  --accent: #ebebee; /* segmented track, pressed rows */
+  --accent-foreground: #111113;
+  --destructive: #d02f1f;
+  --border: #ececef; /* hairline (dividers inside cards) */
+  --input: #dcdce0; /* stronger border: outline buttons, inputs */
+  --ring: #111113;
+  --success: #15803d; /* green: gains */
+  --success-tint: #e8f5ec;
+  --honey: #ffc42e; /* the bee accent: meaning only (active tab, streak, saved marks) */
+  --honey-hi: #ffd766; /* the lit top of a honey surface */
+  --honey-deep: #b8860b; /* small honey marks and outlines on white (3.3:1) */
+  --honey-foreground: #111113;
+  --honey-tint: #fff4d1;
+  --honey-ink: #111113; /* text on honey tints stays ink */
+  --icon-duo: var(--faint); /* the duotone layer of every icon: neutral; filled icons use honey */
+  --track: #ececef; /* progress track */
+  /* ink tiles */
+  --hero: #111113;
+  --hero-foreground: #ffffff;
+  --hero-muted: #a1a1aa;
+  --shadow-soft: 0 0 0 1px rgb(17 17 19 / 0.04), 0 1px 2px rgb(17 17 19 / 0.04), 0 8px 24px -12px rgb(17 17 19 / 0.12);
+  --shadow-float: 0 1px 2px rgb(17 17 19 / 0.06), 0 0 0 1px rgb(17 17 19 / 0.05), 0 18px 40px -16px rgb(17 17 19 / 0.25);
+  --shadow-hero: 0 2px 4px rgb(17 17 19 / 0.08), 0 26px 44px -20px rgb(17 17 19 / 0.45);
+  --shadow-honey: 0 6px 16px -8px rgb(17 17 19 / 0.45); /* the primary pill's lift (neutral) */
+  /* round icon buttons: one 36px disc everywhere, with a 44px hit area (see .icon-btn) */
+  --rbtn: 36px;
+  --hit: 44px;
+  --rbtn-bg: var(--card);
+  --rbtn-edge: 0 0 0 1px rgb(17 17 19 / 0.08), 0 1px 2px rgb(17 17 19 / 0.06);
+  /* dark-mode glow, tuned in one place (.dark below); light mode stays flat, so all are off here */
+  --glow-honey: transparent; /* small honey blooms: hive cells, ring ends, chart point, Hachi's ring */
+  --glow-soft: transparent; /* wide calm halos: hero cards, Hachi */
+  --glow-ambient: transparent; /* the warm light under the Home wallet pocket */
+  --glow-white: transparent; /* navbar disc halo, primary button press */
+  --edge-light: transparent; /* the 1px lit top edge of dark surfaces */
+  --glow-brand: 0%; /* how much of each account card's own colour spills onto the pocket */
+  /* stat tile tints all resolve to the card surface */
+  --tint-honey: var(--card);
+  --tint-mint: var(--card);
+  --tint-lilac: var(--card);
+  --tint-sky: var(--card);
+  --tint-rose: var(--card);
+  color-scheme: light;
+}
+
+.dark {
+  --background: #0b0b0c;
+  --foreground: #f5f5f7;
+  --card: #18181b;
+  --card-foreground: #f5f5f7;
+  --popover: #1f1f23;
+  --popover-foreground: #f5f5f7;
+  --primary: #f5f5f7; /* white primary buttons with black text */
+  --primary-foreground: #0b0b0c;
+  --secondary: #232327;
+  --secondary-foreground: #f5f5f7;
+  --muted: #232327;
+  --muted-foreground: #a1a1aa;
+  --faint: #6b6b73;
+  --accent: #2a2a2f;
+  --accent-foreground: #f5f5f7;
+  --destructive: #f87171;
+  --border: #27272b;
+  --input: #3a3a40;
+  --ring: #f5f5f7;
+  --success: #4ade80;
+  --success-tint: #14291c;
+  --honey: #ffc42e;
+  --honey-hi: #ffd766;
+  --honey-deep: #ffc42e;
+  --honey-foreground: #111113;
+  --honey-tint: #2e2e33; /* neutral in the dark: the honey lives in the text and marks */
+  --honey-ink: #ffd36b;
+  --icon-duo: var(--faint);
+  --track: #2a2a2f;
+  /* dark grey tiles lift off the ground */
+  --hero: #232327;
+  --hero-foreground: #ffffff;
+  --hero-muted: #a1a1aa;
+  --rbtn-bg: var(--muted);
+  --rbtn-edge: inset 0 0 0 1px rgb(255 255 255 / 0.07), inset 0 1px 0 rgb(255 255 255 / 0.07);
+  --glow-honey: rgb(255 196 46 / 0.5);
+  --glow-soft: rgb(255 196 46 / 0.2);
+  --glow-ambient: rgb(255 196 46 / 0.36);
+  --glow-white: rgb(255 255 255 / 0.24);
+  --edge-light: rgb(255 255 255 / 0.07);
+  --glow-brand: 60%;
+  /* surfaces read as lit from above: a 1px light top edge over the faint hairline */
+  --shadow-soft: inset 0 1px 0 var(--edge-light), inset 0 0 0 1px rgb(255 255 255 / 0.05);
+  --shadow-float: 0 16px 40px -12px rgb(0 0 0 / 0.7);
+  --shadow-hero: inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 24px 44px -18px rgb(0 0 0 / 0.8);
+  --shadow-honey: 0 8px 18px -8px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+@media (min-width: 560px) {
+  body {
+    background: #e7e7ea;
+  }
+  .dark body,
+  body:where(.dark *) {
+    background: #050507;
+  }
+}
+
+/* The phone frame: on desktop a rounded panel, on phones full-screen. */
+.app-frame {
+  position: relative;
+  height: 100dvh;
+  max-width: 440px;
+  margin: 0 auto;
+  overflow: hidden;
+  background: var(--background);
+  transform: translateZ(0); /* contain position:fixed children */
+}
+
+@media (min-width: 560px) {
+  .app-frame {
+    height: min(900px, calc(100dvh - 48px));
+    margin-top: max(24px, calc((100dvh - 900px) / 2));
+    border-radius: 36px;
+    box-shadow: var(--shadow-float);
+  }
+}
+
+/* Everything under a sheet. No transform: the sheet simply sits on top. */
+.app-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.scroll {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.scroll::-webkit-scrollbar,
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.pt-safe {
+  padding-top: max(14px, env(safe-area-inset-top));
+}
+.pb-safe {
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+
+@layer components {
+  .num {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+
+  /* Card: a white surface, 24px radius, lifted by one soft diffuse shadow (no border) */
+  .card {
+    background: var(--card);
+    color: var(--card-foreground);
+    border-radius: 24px;
+    border: 0;
+    box-shadow: var(--shadow-soft);
+  }
+
+  /* List card: one card holding rows separated by hairline dividers */
+  .list-card {
+    background: var(--card);
+    color: var(--card-foreground);
+    border-radius: 24px;
+    border: 0;
+    box-shadow: var(--shadow-soft);
+    overflow: hidden;
+  }
+  .list-card > * + * {
+    border-top: 1px solid var(--border);
+  }
+
+  /* An inset panel inside a card or sheet */
+  .inset-panel {
+    background: var(--muted);
+    border-radius: 16px;
+  }
+
+  /* Rounded-square icon chip (the soft square in front of list rows) */
+  .chip {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    border-radius: 12px;
+    background: var(--muted);
+  }
+
+  /* Round icon buttons: ONE size for the whole app. A --rbtn (36px) disc with an 18px icon, the
+     same hairline and shadow everywhere; only the fill changes with the role. A transparent ::after
+     stretches the touch target to --hit (44 x 44) without changing the layout, so keep 8px or more
+     between neighbouring buttons. Do not size these with h-* / w-* utilities. */
+  .icon-btn,
+  .icon-btn-ink,
+  .icon-btn-ghost {
+    position: relative;
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: var(--rbtn);
+    height: var(--rbtn);
+    border-radius: 9999px;
+    border: 0;
+  }
+  .icon-btn::after,
+  .icon-btn-ink::after,
+  .icon-btn-ghost::after {
+    content: "";
+    position: absolute;
+    inset: calc((var(--rbtn) - var(--hit)) / 2);
+    border-radius: 9999px;
+  }
+  /* secondary: a white (dark grey in dark mode) disc with an ink icon */
+  .icon-btn {
+    background: var(--rbtn-bg);
+    color: var(--foreground);
+    box-shadow: var(--rbtn-edge);
+  }
+  /* primary: the ink disc with a white icon (the one primary action in a header) */
+  .icon-btn-ink {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    box-shadow: var(--rbtn-edge);
+  }
+  /* an unselected option inside a track (the list / cards switch): no fill until chosen */
+  .icon-btn-ghost {
+    color: var(--muted-foreground);
+  }
+  .icon-btn-ghost:hover {
+    color: var(--foreground);
+  }
+
+  /* Pills: a white pill (quick amounts, suggestions, pickers) and its selected state */
+  .pill {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 44px;
+    padding: 0 16px;
+    border-radius: 9999px;
+    border: 1px solid transparent;
+    box-shadow: var(--shadow-soft);
+    background: var(--card);
+    color: var(--foreground);
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+  .pill-on {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: var(--primary-foreground);
+    box-shadow: var(--shadow-honey);
+  }
+
+  /* Small label above a group or field: 13/500 muted */
+  .eyebrow {
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 600;
+    color: var(--muted-foreground);
+  }
+
+  /* Section title: 17/22 800 */
+  .section-title {
+    font-size: 17px;
+    line-height: 22px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  /* The big money figure: 44/48 800 */
+  .money-xl {
+    font-size: 44px;
+    line-height: 48px;
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Hachi's speech note: a quiet muted box */
+  .bubble {
+    position: relative;
+    background: var(--muted);
+    border-radius: 18px;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
+  }
+
+  /* Pressable: only a short colour/opacity change, no movement. */
+  .press {
+    transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+    -webkit-user-select: none;
+    user-select: none;
+    cursor: pointer;
+  }
+  .press:active {
+    opacity: 0.72;
+  }
+
+  input,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+  }
+
+  /* Input: a soft filled field with a hairline border; ink border on focus */
+  .field {
+    width: 100%;
+    min-height: 48px;
+    background: var(--background);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px 14px;
+    font-size: 15px;
+    outline: none;
+    transition: border-color 0.15s, background-color 0.15s;
+  }
+  .field::placeholder {
+    color: var(--muted-foreground);
+  }
+  .field:focus {
+    border-color: var(--ring);
+    background: var(--card);
+  }
+}
+
+/* Focus ring for every interactive element (keyboard only). */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* range slider */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 24px;
+  background: transparent;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--primary) var(--fill, 50%), var(--track) var(--fill, 50%));
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 5px solid var(--primary);
+  box-shadow: var(--shadow-soft);
+}
+input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--primary) var(--fill, 50%), var(--track) var(--fill, 50%));
+}
+input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 4px solid var(--primary);
+}
+
+/*
+ * Legacy colour names still used by the place picker in src/components/Place.tsx (left untouched
+ * on purpose). Mapped here onto the current tokens so its chips and label stay readable.
+ */
+.text-muted {
+  color: var(--muted-foreground);
+}
+.text-ink {
+  color: var(--foreground);
+}
+.text-bg {
+  color: var(--primary-foreground);
+}
+.bg-ink {
+  background-color: var(--primary);
+}
+.bg-card2 {
+  background-color: var(--muted);
+}
+
+/* Pointy-top hexagon mask for small honeycomb dots and cells. */
+.hex-clip {
+  clip-path: polygon(50% 0, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%);
+}
+
+/* Coach "typing" indicator: three static dots. */
+.typing-dot {
+  opacity: 0.5;
+}
+
+/* Launch screen styles live in src/styles/splash.css (imported by src/components/Splash.tsx). */
+
+/* Fields show focus with their ink border; no second outline ring. */
+.field:focus-visible {
+  outline: none;
+}
+
+/* Home beehive: faint comb lines behind the top of Home, and the streak cells. */
+.hive-backdrop {
+  color: var(--foreground);
+}
+.hive-lines {
+  opacity: 0.07;
+}
+.dark .hive-lines {
+  opacity: 0.07;
+}
+.hive-cell polygon {
+  transition: fill 0.2s ease, stroke 0.2s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hive-cell polygon {
+    transition: none;
+  }
+}
+
+/* Bottom sheets (src/components/Sheet.tsx): their neutral colours, light and dark */
+.sheet-tokens {
+  --card: #ffffff;
+  --card-foreground: #111113;
+  --foreground: #111113;
+  --muted-foreground: #6b6b73;
+  --faint: #a1a1aa;
+  --track: #ececef;
+  --muted: #f2f2f4;
+  --accent: #ebebee;
+  --border: #ececef;
+  --input: #dcdce0;
+  --background: #f5f5f7;
+  background: var(--card);
+  color: var(--foreground);
+}
+.dark .sheet-tokens {
+  --card: #1c1c1f;
+  --card-foreground: #f5f5f7;
+  --foreground: #f5f5f7;
+  --muted-foreground: #a1a1aa;
+  --faint: #6b6b73;
+  --track: #2a2a2f;
+  --muted: #26262a;
+  --accent: #2e2e33;
+  --border: #2a2a2f;
+  --input: #3a3a40;
+  --background: #26262a;
+}
+
+/* Wallet split bar and legend: where the money is kept. Honey for e-wallets, ink for banks,
+   green for cash, a quiet grey for pockets without a place (all paired with text labels). */
+:root {
+  --split-ewallet: var(--honey);
+  --split-bank: var(--foreground);
+  --split-cash: var(--success);
+  --split-none: var(--faint);
+}
+/* Wallet list / cards switch: the chosen option on a raised thumb (as in the segmented control) */
+.view-thumb {
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--shadow-soft);
+}
+.dark .view-thumb {
+  background: var(--input);
+  box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.4);
+}
+
+/* An icon button that toggles: ink when pressed */
+.icon-btn-toggle[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+/* Today card: an opaque white card with the soft shadow (opaque so stacked deck cards never show
+   through); the honey lives only in Hachi and the small done check */
+.today-tint {
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--shadow-soft);
+}
+.today-tint .today-sub {
+  color: var(--muted-foreground);
+}
+
+/* The primary pill (Save, Add savings): black with white text and a soft neutral lift */
+.ink-pill {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 700;
+  box-shadow: var(--shadow-honey);
+}
+
+/* Goal badge: a honey-tint hexagon with the percent */
+.hexbadge {
+  --hexbadge-bg: var(--honey-tint);
+  --hexbadge-ink: var(--honey-ink);
+}
+.dark .hexbadge {
+  --hexbadge-bg: var(--honey-tint);
+  --hexbadge-ink: var(--honey-ink);
+}
+
+/* Add savings keypad: 64px keys, 18px radius, a soft fill; presses scale down a touch */
+.key {
+  display: grid;
+  height: 64px;
+  place-items: center;
+  border-radius: 18px;
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: 26px;
+  line-height: 1;
+  font-weight: 500;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+.key:active {
+  transform: scale(0.96);
+  background: var(--accent);
+}
+.dark .key {
+  background: #232327;
+}
+.dark .key:active {
+  background: #2e2e33;
+}
+
+/* Small 32px chips (quick amounts, the goal picker) */
+.chip-sm {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 500;
+  white-space: nowrap;
+  position: relative;
+}
+.chip-sm::before {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+.chip-sm[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.chip-honey {
+  border-color: var(--honey);
+  box-shadow: inset 0 0 0 1px var(--honey);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .key,
+  .key:active {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* ── Dark-mode glow ──
+   Light comes from a few meaningful things, never an outline on every card. All strength lives in
+   the --glow-* and --edge-light tokens (.dark above); in light mode they are transparent, so none of
+   this shows. Nothing here animates a blur or a shadow: the halos are static layers. */
+
+/* the one hero card per screen (Plan streak, Wallet total, Stats goals) sits on a faint light. It
+   is neutral on purpose: honey at this low strength over near-black turns brown */
+.dark .glow-hero {
+  box-shadow:
+    var(--shadow-soft),
+    0 16px 40px -20px color-mix(in srgb, var(--glow-white) 40%, transparent);
+}
+/* honey that glows because it means something: saved hive cells, progress ring ends, the selected
+   chart point (small SVG marks only, so a drop-shadow stays cheap) */
+.dark .glow-mark {
+  filter: drop-shadow(0 0 4px var(--glow-honey));
+}
+/* Hachi: a soft honey halo behind the mascot, wider than his outline (a radial gradient, no filter) */
+.hachi-glow {
+  display: none;
+}
+.dark .hachi-glow {
+  display: block;
+  position: absolute;
+  inset: -14% -20%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--glow-soft), transparent);
+  pointer-events: none;
+}
+/* the Hachi coach avatar: a thin honey ring with a tight bloom */
+.dark .hachi-avatar {
+  box-shadow:
+    0 0 0 1.5px rgb(255 196 46 / 0.55),
+    0 0 14px -2px var(--glow-honey);
+}
+/* the primary button (white in dark mode) gives a faint white halo only while pressed or focused */
+.dark .ink-pill:active,
+.dark .ink-pill:focus-visible,
+.dark .icon-btn-ink:active,
+.dark .icon-btn-ink:focus-visible {
+  box-shadow: 0 0 22px -4px var(--glow-white);
+}

@@ -1,0 +1,14 @@
+{
+  "appId": "ph.ipon.app",
+  "appName": "IPON",
+  "webDir": "dist",
+  "backgroundColor": "#16140F",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#16140F"
+    }
+  }
+}

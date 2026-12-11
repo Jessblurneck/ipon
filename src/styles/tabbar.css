@@ -1,0 +1,149 @@
+/*
+ * IPON tab bar (src/components/TabBar.tsx): a compact white capsule (hairline and soft shadow)
+ * centred 14px above the safe area, sized to its four icon-only tabs (52 x 56px hit areas). A 44px
+ * ink disc springs to the active tab (concentric with the capsule's ends), and the active glyph
+ * cross-fades from its mid-grey Phosphor outline to its solid form in white. Dark mode inverts it:
+ * a dark grey capsule with a white disc and a black glyph. No yellow in the bar. A fade in the ground colour behind the bar keeps scrolled content from running into it.
+ * The slide is a transform; reduced motion snaps.
+ */
+
+.tb {
+  --tb-w: 52px; /* one tab */
+  --tb-h: 56px; /* the capsule */
+  --tb-x: 2px; /* side padding: disc inset = (52 - 44) / 2 + 2 = 6px, same as top and bottom */
+  --tb-disc: 44px;
+  --tb-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --tb-bg: var(--card);
+  --tb-idle: var(--muted-foreground);
+  --tb-idle-hover: var(--foreground);
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  z-index: 20;
+  display: flex;
+  width: max-content;
+  height: var(--tb-h);
+  margin-inline: auto;
+  padding: 0 var(--tb-x);
+  border-radius: 9999px;
+  background: var(--tb-bg);
+  box-shadow:
+    0 0 0 1px rgb(17 17 19 / 0.06),
+    0 1px 2px rgb(17 17 19 / 0.06),
+    0 12px 28px -12px rgb(17 17 19 / 0.28);
+  contain: layout style;
+}
+
+/* the fade under the bar, in the ground colour */
+.tb-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 19;
+  /* solid up to the bar's top edge (14 + 56px), then a 34px fade above it */
+  height: calc(104px + env(safe-area-inset-bottom));
+  pointer-events: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--background) 0%, transparent) 0%, color-mix(in srgb, var(--background) 86%, transparent) 20%, var(--background) 33%);
+}
+
+/* the ink disc under the active tab */
+.tb-dot {
+  position: absolute;
+  top: calc((var(--tb-h) - var(--tb-disc)) / 2);
+  left: calc(var(--tb-x) + (var(--tb-w) - var(--tb-disc)) / 2);
+  width: var(--tb-disc);
+  height: var(--tb-disc);
+  border-radius: 9999px;
+  background: var(--primary);
+  box-shadow: 0 4px 10px -4px rgb(17 17 19 / 0.45);
+  transform: translateX(calc(var(--tb-w) * var(--tb-i)));
+  transition: transform 460ms var(--tb-spring);
+}
+
+.tb-tab {
+  position: relative;
+  display: grid;
+  width: var(--tb-w);
+  height: var(--tb-h);
+  place-items: center;
+  border-radius: 9999px;
+  color: var(--tb-idle);
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.tb-tab:hover,
+.tb-tab:active {
+  color: var(--tb-idle-hover);
+}
+.tb-tab-on {
+  cursor: default;
+}
+
+/* outline and solid glyph stacked; the active tab shows the solid one in ink */
+.tb-glyph {
+  display: grid;
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.tb-glyph > svg {
+  grid-area: 1 / 1;
+  transition:
+    opacity 0.22s ease,
+    color 0.22s ease;
+}
+.tb-solid {
+  opacity: 0;
+  color: var(--primary-foreground);
+}
+.tb-tab-on .tb-line {
+  opacity: 0;
+}
+.tb-tab-on .tb-solid {
+  opacity: 1;
+  transition-delay: 0.06s;
+}
+/* press feedback: the glyph dips */
+.tb-tab:active .tb-glyph {
+  transform: scale(0.86);
+}
+
+.tb-tab:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 9999px;
+  box-shadow: 0 0 0 2px var(--foreground);
+}
+
+.dark .tb {
+  --tb-bg: #232327;
+  /* lit from above: a 1px light top edge over the hairline */
+  box-shadow:
+    inset 0 1px 0 var(--edge-light),
+    inset 0 0 0 1px rgb(255 255 255 / 0.08),
+    0 16px 36px -12px rgb(0 0 0 / 0.8);
+}
+/* the white disc gives off a soft white halo (no colour); it is static and travels with the disc,
+   so the slide still only moves a transform */
+.dark .tb-dot {
+  box-shadow:
+    0 0 18px -3px var(--glow-white),
+    0 4px 12px -4px rgb(0 0 0 / 0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-dot,
+  .tb-glyph,
+  .tb-glyph > svg {
+    transition: none;
+  }
+  .tb-tab-on .tb-solid {
+    transition-delay: 0s;
+  }
+  .tb-tab:active .tb-glyph {
+    transform: none;
+  }
+}

@@ -1,0 +1,169 @@
+import { useEffect, useRef, useState } from 'react';
+import { useApp, pushChat, resolveChat, clearChat, addTx, getState } from '../lib/store';
+import { reply, starters } from '../lib/coach';
+import { celebrate, confirmDialog } from '../lib/ui';
+import { txFeedback } from '../lib/feedback';
+import { money } from '../lib/format';
+import { Icon } from '../components/Icon';
+import { Rich, cx, tap } from '../components/ui';
+import { activeGoals } from '../lib/calc';
+import { t } from '../lib/i18n';
+import type { ChatMsg } from '../lib/types';
+import { Hachi } from '../components/Hachi';
+import { EmojiText } from '../components/EmojiIcon';
+
+
+export function Coach() {
+  const s = useApp();
+  const [input, setInput] = useState('');
+  const [typing, setTyping] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+  const first = s.name.split(' ')[0] || t('coach.friend');
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [s.chat.length, typing]);
+
+  const send = (text: string) => {
+    const q = text.trim();
+    if (!q || typing) return;
+    tap();
+    setInput('');
+    pushChat({ role: 'user', text: q });
+    setTyping(true);
+    const delay = 450 + Math.min(900, q.length * 12);
+    setTimeout(() => {
+      const r = reply(q, getState());
+      pushChat({ role: 'hachi', text: r.text, action: r.action, chips: r.chips });
+      setTyping(false);
+    }, delay);
+  };
+
+  const confirmAction = (m: ChatMsg) => {
+    if (!m.action) return;
+    const r = addTx({ goalId: m.action.goalId, amount: m.action.amount, type: m.action.kind, note: t('coach.note') });
+    resolveChat(m.id, 'done');
+    if (r) {
+      celebrate({ amount: r.tx.amount, kind: r.tx.type, goal: r.goal, beforePct: r.beforePct, afterPct: r.afterPct, milestone: r.milestone, completed: r.completed, message: txFeedback(r, getState()) });
+      setTimeout(() => pushChat({ role: 'hachi', text: t(r.tx.type === 'deposit' ? 'coach.doneIn' : 'coach.doneOut', { amount: money(r.tx.amount), goal: `${r.goal.emoji} ${r.goal.name}` }) }), 300);
+    }
+  };
+
+  const lastHachi = [...s.chat].reverse().find((m) => m.role === 'hachi');
+  const chips = s.chat.length ? lastHachi?.chips : starters(activeGoals(s));
+
+  return (
+    <div className="absolute inset-0 flex flex-col">
+      <header className="pt-safe z-10 bg-background px-5 pb-3">
+        <div className="flex items-center gap-3 pt-2">
+          <div className="hachi-avatar relative grid h-[52px] w-[52px] shrink-0 place-items-center overflow-hidden rounded-full bg-honey-tint">
+            <Hachi mood={typing ? 'think' : 'wave'} size={58} className="mt-3" />
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <h1 className="text-[20px] leading-6 font-bold tracking-[-0.02em]">Hachi</h1>
+            <p className="truncate text-[13px] text-muted-foreground">{t('coach.sub')}</p>
+          </div>
+          {s.chat.length > 0 && (
+            <button
+              onClick={async () => {
+                tap();
+                if (await confirmDialog({ title: t('coach.clearTitle'), confirm: t('coach.clear') })) clearChat();
+              }}
+              className="press -mr-1 flex h-11 items-center px-1 text-[13px] font-semibold text-muted-foreground hover:text-foreground"
+            >
+              {t('coach.clear')}
+            </button>
+          )}
+        </div>
+      </header>
+
+      <div className="no-scrollbar flex-1 overflow-y-auto px-5 pt-3 pb-4">
+        {!s.chat.length && (
+          <div className="card mb-3 flex flex-col items-center px-5 pt-5 pb-6 text-center">
+            <Hachi mood="wave" size={120} className="relative" />
+            <h2 className="relative mt-3 text-[20px] leading-[26px] font-bold tracking-[-0.02em]">{t('coach.welcome', { name: first })}</h2>
+            <p className="relative mt-1.5 text-[15px] leading-[22px] text-muted-foreground">{t('coach.welcomeBody')}</p>
+          </div>
+        )}
+        <div className="flex flex-col gap-3">
+          {s.chat.map((m) => (
+            <Bubble key={m.id} m={m} onConfirm={() => confirmAction(m)} onCancel={() => resolveChat(m.id, 'cancelled')} goalName={(id) => s.goals.find((g) => g.id === id)} />
+          ))}
+          {typing && (
+            <div className="flex gap-1 self-start rounded-[20px] rounded-bl-[6px] border border-border bg-card px-4 py-4" aria-hidden="true">
+              <span className="typing-dot h-1.5 w-1.5 rounded-full bg-muted-foreground" />
+              <span className="typing-dot h-1.5 w-1.5 rounded-full bg-muted-foreground" />
+              <span className="typing-dot h-1.5 w-1.5 rounded-full bg-muted-foreground" />
+            </div>
+          )}
+        </div>
+        <div ref={endRef} />
+      </div>
+
+      <div className="flex flex-col gap-2.5 bg-background px-5 pt-2 pb-[calc(84px+env(safe-area-inset-bottom))]">
+        {chips && chips.length > 0 && !typing && (
+          <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
+            {chips.map((c) => (
+              <button key={c} onClick={() => send(c)} className="press pill border-input px-3.5 text-[13px] hover:bg-muted">
+                {c}
+              </button>
+            ))}
+          </div>
+        )}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(input);
+          }}
+          className="flex items-center gap-2"
+        >
+          <label htmlFor="coach-input" className="sr-only">
+            {t('coach.placeholder')}
+          </label>
+          <input
+            id="coach-input"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder={t('coach.placeholder')}
+            className="h-12 min-w-0 flex-1 rounded-full border border-input bg-card px-[18px] text-[15px] outline-none placeholder:text-muted-foreground focus:border-foreground focus-visible:outline-none"
+            enterKeyHint="send"
+          />
+          <button type="submit" aria-label={t('coach.send')} disabled={!input.trim() || typing} className="press icon-btn-ink disabled:opacity-45">
+            <Icon name="arrowUp" size={18} />
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function Bubble({ m, onConfirm, onCancel, goalName }: { m: ChatMsg; onConfirm: () => void; onCancel: () => void; goalName: (id: string) => { emoji: string; name: string } | undefined }) {
+  if (m.role === 'user')
+    return (
+      <div className="max-w-[80%] self-end rounded-[20px] rounded-br-[6px] bg-primary px-4 py-3 text-[15px] leading-[22px] text-primary-foreground">
+        <EmojiText text={m.text} />
+      </div>
+    );
+  const g = m.action ? goalName(m.action.goalId) : undefined;
+  return (
+    <div className="max-w-[86%] self-start rounded-[20px] rounded-bl-[6px] border border-border bg-card px-4 py-3 text-[15px] leading-[22px]">
+      <Rich text={m.text} />
+      {m.action && g && (
+        <div className="mt-3">
+          {m.resolved ? (
+            <p className={cx('text-[13px] font-semibold', m.resolved === 'done' ? 'text-foreground' : 'text-muted-foreground')}>{t(m.resolved === 'done' ? 'coach.logged' : 'coach.cancelled')}</p>
+          ) : (
+            <div className="flex gap-2">
+              <button onClick={onCancel} className="press h-11 flex-1 rounded-full border border-input bg-card text-[14px] font-semibold hover:bg-muted">
+                {t('common.cancel')}
+              </button>
+              <button onClick={onConfirm} className={cx('press h-11 flex-[1.4] rounded-full text-[14px] font-bold', m.action.kind === 'deposit' ? 'bg-primary text-primary-foreground' : 'bg-destructive text-white')}>
+                {t(m.action.kind === 'deposit' ? 'common.save' : 'common.withdraw')} {money(m.action.amount)} <EmojiText text={g.emoji} />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

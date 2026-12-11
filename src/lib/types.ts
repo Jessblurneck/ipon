@@ -1,0 +1,97 @@
+import type { Lang } from './i18n';
+
+/** goal = target + optional deadline · fund = open-ended pocket (Savings, Clothes…) · emergency = the safety-net fund */
+export type GoalKind = 'goal' | 'emergency' | 'fund';
+export type Priority = 1 | 2 | 3; // 1 = high
+
+export interface Goal {
+  id: string;
+  name: string;
+  emoji: string;
+  color: string;
+  /** 0 = no target (funds only) */
+  target: number;
+  /** yyyy-mm-dd, optional */
+  deadline?: string;
+  kind: GoalKind;
+  priority: Priority;
+  /** where the money is kept: an e-wallet, bank, cash or alkansya id (see components/Place) */
+  where?: string;
+  createdAt: string;
+  archived?: boolean;
+  completedAt?: string;
+}
+
+export type TxType = 'deposit' | 'withdraw';
+
+export interface Tx {
+  id: string;
+  goalId: string;
+  amount: number; // always positive
+  type: TxType;
+  date: string; // ISO datetime
+  note?: string;
+  /** starting balance when a goal was created — excluded from pace & streaks */
+  initial?: boolean;
+  challengeId?: string;
+}
+
+export type ChallengeKind = 'weekly' | 'daily';
+
+export interface Challenge {
+  id: string;
+  kind: ChallengeKind;
+  title: string;
+  emoji: string;
+  /** weekly: week n saves base × n. daily: every day saves base. */
+  base: number;
+  count: number;
+  startDate: string; // yyyy-mm-dd
+  goalId?: string;
+  /** index -> tx id ('' when not linked to a goal) */
+  done: Record<number, string>;
+  createdAt: string;
+}
+
+export interface Settings {
+  currency: string;
+  language: Lang;
+  theme: 'system' | 'light' | 'dark';
+  sound: boolean;
+  haptics: boolean;
+  reminder: { enabled: boolean; time: string };
+  monthlyExpenses: number;
+  emergencyMonths: number;
+}
+
+export interface LogAction {
+  kind: TxType;
+  amount: number;
+  goalId: string;
+}
+
+export interface ChatMsg {
+  id: string;
+  role: 'user' | 'hachi';
+  text: string;
+  at: string;
+  action?: LogAction;
+  chips?: string[];
+  resolved?: 'done' | 'cancelled';
+}
+
+export interface AppState {
+  v: 1;
+  onboarded: boolean;
+  name: string;
+  /** Optional profile photo: a small square JPEG data URL (256x256), set from Profile. */
+  avatar?: string;
+  createdAt: string;
+  settings: Settings;
+  goals: Goal[];
+  txs: Tx[];
+  challenges: Challenge[];
+  noSpend: string[];
+  badges: Record<string, string>;
+  chat: ChatMsg[];
+}

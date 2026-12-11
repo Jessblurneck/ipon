@@ -1,0 +1,170 @@
+/*
+ * Swipe-to-back card deck (src/components/SwipeDeck.tsx). One card on top, up to two peeking out
+ * below it. Every card transform, opacity and filter is written by the component; this file only
+ * holds the static layout, the top card's shadow, the counter pill and the skip buttons.
+ */
+.swipe-deck {
+  position: relative;
+  touch-action: pan-y; /* vertical page scrolling keeps working; the deck owns horizontal drags */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.swipe-deck:focus {
+  outline: none;
+}
+.swipe-deck img {
+  -webkit-user-drag: none;
+}
+
+.deck-stage {
+  position: relative;
+  transition: opacity 60ms linear;
+}
+
+.deck-card {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: var(--deck-h);
+  border-radius: 20px;
+  transform-origin: 50% 100%;
+  backface-visibility: hidden;
+}
+.deck-card[data-top] {
+  box-shadow: 0 1px 2px rgb(22 24 34 / 0.05), 0 14px 30px -14px rgb(22 24 34 / 0.3);
+}
+.dark .deck-card[data-top] {
+  box-shadow: 0 10px 24px -12px rgb(0 0 0 / 0.85);
+}
+/* dark mode: a slightly stronger hairline on the cards behind, so dark brand edges still read */
+.dark .deck-card:not([data-top]) .wallet-card {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2);
+}
+.deck-card[data-dragging] {
+  will-change: transform;
+}
+/* Opt-in veil (Wallet deck): the cards behind are washed toward the card surface with a hairline
+   edge, so they read as lighter cards in a stack, not as dark bands. Opacity is written per depth. */
+.deck-veil {
+  position: absolute;
+  inset: 0;
+  border-radius: 22px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--input);
+  opacity: 0;
+  pointer-events: none;
+}
+/* while a drag is in progress the card should not fade like a pressed button */
+.swipe-deck[data-dragging] .press:active {
+  opacity: 1;
+}
+
+/* Home "Today" card: one large soft circle in a lighter honey, bottom right, clipped by the card */
+.today-circle {
+  position: absolute;
+  right: -64px;
+  bottom: -118px;
+  width: 220px;
+  height: 220px;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.22);
+  pointer-events: none;
+}
+
+/* Round translucent buttons on a card face (add savings, more): 36px, with a 44px hit area */
+.deck-fab {
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  color: inherit;
+}
+.deck-fab::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+}
+
+/* "2 / 6": a small muted pill under the deck, on the right */
+.deck-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+.deck-count {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+button.deck-count {
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+button.deck-count:hover {
+  color: var(--foreground);
+}
+button.deck-count:active {
+  background: var(--muted);
+}
+/* 44px tall touch target around the 24px pill */
+button.deck-count::before {
+  content: "";
+  position: absolute;
+  inset: -10px -6px;
+}
+
+/* Previous / next: hidden until reached with the keyboard */
+.deck-skip {
+  position: absolute;
+  top: calc(var(--deck-h) / 2 - 22px);
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  opacity: 0;
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+.deck-skip:focus-visible {
+  opacity: 1;
+  clip-path: none;
+  pointer-events: auto;
+}
+.deck-skip-prev {
+  left: 8px;
+}
+.deck-skip-next {
+  right: 8px;
+}
+
+.deck-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -1,0 +1,134 @@
+# Builds an UNSIGNED iOS app file (IPON-unsigned.ipa) on a free GitHub macOS runner.
+#
+# The .ipa is not signed on purpose. Sideloadly (on Windows) signs it with your own
+# Apple ID when it installs it on your iPhone. See IOS-BUILD.md for the full guide.
+#
+# The native "ios" folder is NOT stored in the repository. It is generated fresh on
+# every run with "npx cap add ios", so the only iOS inputs kept in the repo are
+# capacitor.config.json (app id + name) and resources/ios/AppIcon-1024.png (icon).
+
+name: iOS build (unsigned .ipa)
+
+on:
+  # Lets you start the build by hand from the "Actions" tab ("Run workflow" button).
+  workflow_dispatch:
+  # Also builds automatically every time something is pushed to the main branch.
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    # macos-15 (Apple Silicon) ships Xcode 16.4 as its default Xcode.
+    # Capacitor 7 needs Xcode 16.0 or newer. If GitHub ever retires macos-15,
+    # change this to macos-26 (its Xcode 26.x also satisfies Capacitor 7).
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    env:
+      ICON_SOURCE: resources/ios/AppIcon-1024.png
+
+    steps:
+      - name: Check out the project
+        uses: actions/checkout@v7
+
+      - name: Use Xcode 16.4 when it is installed
+        run: |
+          # Pin the Xcode version Capacitor 7 was built and tested against.
+          # If that exact version is missing, keep the runner's default Xcode.
+          if [ -d /Applications/Xcode_16.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+          fi
+          xcodebuild -version
+          pod --version
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          # Capacitor 7 CLI needs Node 20 or newer; Node 24 is an LTS release.
+          node-version: 24
+          cache: npm
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+
+      - name: Build the web app (Vite, output in dist/)
+        run: npm run build
+
+      - name: Generate the native iOS project
+        # Creates ios/App with the default Capacitor 7 template (CocoaPods).
+        # It also writes appId and appName from capacitor.config.json into the project.
+        run: npx cap add ios
+
+      - name: Put the IPON icon into the app icon set
+        run: |
+          # The Capacitor iOS template's AppIcon.appiconset contains one 1024x1024
+          # image named AppIcon-512@2x.png. Overwrite that file with our icon.
+          ICON_DEST="ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png"
+          if [ ! -f "$ICON_DEST" ]; then
+            echo "::error::Expected template icon not found: $ICON_DEST"
+            ls -la ios/App/App/Assets.xcassets/AppIcon.appiconset || true
+            exit 1
+          fi
+          cp "$ICON_SOURCE" "$ICON_DEST"
+          echo "Icon source: $ICON_SOURCE"
+          echo "Icon target: $ICON_DEST"
+          sips -g pixelWidth -g pixelHeight -g hasAlpha "$ICON_DEST"
+
+      - name: Copy the web app and plugins into the iOS project
+        run: npx cap sync ios
+
+      - name: Show the app id, name and version that will be built
+        run: |
+          PLIST="ios/App/App/Info.plist"
+          echo "Display name (Info.plist): $(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$PLIST")"
+          xcodebuild -project ios/App/App.xcodeproj -target App -configuration Release -showBuildSettings 2>/dev/null \
+            | grep -E '^[[:space:]]*(PRODUCT_BUNDLE_IDENTIFIER|MARKETING_VERSION|CURRENT_PROJECT_VERSION|IPHONEOS_DEPLOYMENT_TARGET) =' || true
+          echo "Icon file used: $ICON_SOURCE"
+
+      - name: Build the app for iPhone (Release, without code signing)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ios \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package App.app into IPON-unsigned.ipa
+        run: |
+          APP_PATH="build/ios/Build/Products/Release-iphoneos/App.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "::error::Built app not found at $APP_PATH"
+            ls -la build/ios/Build/Products || true
+            exit 1
+          fi
+          # An .ipa is a zip file with the app inside a folder named "Payload".
+          rm -rf Payload IPON-unsigned.ipa
+          mkdir Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry IPON-unsigned.ipa Payload
+          echo "Bundle id: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Payload/App.app/Info.plist)"
+          echo "Version:   $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Payload/App.app/Info.plist) (build $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Payload/App.app/Info.plist))"
+          echo "Name:      $(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' Payload/App.app/Info.plist)"
+          echo "Icon:      $ICON_SOURCE"
+          ls -lh IPON-unsigned.ipa
+
+      - name: Upload IPON-unsigned.ipa
+        uses: actions/upload-artifact@v7
+        with:
+          # archive: false uploads the .ipa as-is (not wrapped in a .zip), so the
+          # download from the Actions page is the IPON-unsigned.ipa file itself.
+          # With archive: false the artifact is named after the file.
+          archive: false
+          path: IPON-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30

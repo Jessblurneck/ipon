@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#F5F5F7" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="IPON" />
+    <meta name="description" content="IPON: turn small daily savings into visible progress." />
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16.png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <title>IPON · Savings & Goal Planner</title>
+    <style>
+      /* Static first frame, painted before any JavaScript runs. The React launch screen
+         uses the same background and takes over seamlessly, then removes this node. */
+      #boot {
+        position: fixed;
+        inset: 0;
+        z-index: 300;
+        background: #f5f5f7;
+      }
+      html,
+      body {
+        background: #f5f5f7;
+      }
+      @media (prefers-color-scheme: dark) {
+        #boot,
+        html,
+        body {
+          background: #0b0b0c;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="boot" aria-hidden="true"></div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
