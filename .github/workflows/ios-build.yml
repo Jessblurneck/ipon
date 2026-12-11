@@ -11,10 +11,8 @@ name: iOS build (unsigned .ipa)
 
 on:
   # Lets you start the build by hand from the "Actions" tab ("Run workflow" button).
+  # Manual only: every run spends free macOS minutes, so pushes do not trigger it.
   workflow_dispatch:
-  # Also builds automatically every time something is pushed to the main branch.
-  push:
-    branches: [main]
 
 permissions:
   contents: read
