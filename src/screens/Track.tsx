@@ -66,7 +66,7 @@ export function Track() {
   const flowSum = flow.inflow + flow.outflow;
 
   return (
-    <div className="flex flex-col gap-6 px-5 pt-safe pb-[calc(96px+env(safe-area-inset-bottom))]">
+    <div className="flex flex-col gap-6 px-5 pt-safe pb-[calc(var(--tb-bottom)+82px)]">
       <ScreenTitle
         title={t('track.title')}
         className="pt-1.5"

@@ -187,7 +187,7 @@ export function Home() {
     );
 
   return (
-    <div className="flex min-h-full flex-col px-5 pt-safe pb-[calc(96px+env(safe-area-inset-bottom))]">
+    <div className="flex min-h-full flex-col px-5 pt-safe pb-[calc(var(--tb-bottom)+82px)]">
       {/* ══ greeting, add savings and the profile ══ */}
       <header className="flex items-center justify-between gap-3 pt-2">
         <div className="min-w-0">

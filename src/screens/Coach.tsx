@@ -100,7 +100,7 @@ export function Coach() {
         <div ref={endRef} />
       </div>
 
-      <div className="flex flex-col gap-2.5 bg-background px-5 pt-2 pb-[calc(84px+env(safe-area-inset-bottom))]">
+      <div className="flex flex-col gap-2.5 bg-background px-5 pt-2 pb-[calc(var(--tb-bottom)+70px)]">
         {chips && chips.length > 0 && !typing && (
           <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
             {chips.map((c) => (

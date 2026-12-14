@@ -215,10 +215,16 @@ body {
   }
 }
 
-/* The phone frame: on desktop a rounded panel, on phones full-screen. */
+/* The phone frame: on desktop a rounded panel, on phones full-screen. On phones it is pinned to
+   the viewport (inset: 0) instead of sized with 100dvh, so it always reaches the bottom edge,
+   including in the iOS home-screen app with a translucent status bar. */
 .app-frame {
-  position: relative;
-  height: 100dvh;
+  /* How far the tab bar floats above the frame's bottom edge: on phones with a home indicator it
+     sits just above the indicator (34px inset -> 22px), otherwise 14px. The screens' bottom padding
+     uses the same value so the last content clears the bar. */
+  --tb-bottom: max(14px, calc(env(safe-area-inset-bottom) - 12px));
+  position: fixed;
+  inset: 0;
   max-width: 440px;
   margin: 0 auto;
   overflow: hidden;
@@ -228,6 +234,8 @@ body {
 
 @media (min-width: 560px) {
   .app-frame {
+    position: relative;
+    inset: auto;
     height: min(900px, calc(100dvh - 48px));
     margin-top: max(24px, calc((100dvh - 900px) / 2));
     border-radius: 36px;

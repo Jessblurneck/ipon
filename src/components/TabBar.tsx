@@ -17,8 +17,8 @@ const TABS: Slot[] = [
 /**
  * Tab bar: a compact white capsule centred above the safe area, four icon-only tabs (each named for
  * screen readers). An ink disc springs to the active tab, and that tab's glyph turns from a grey
- * Phosphor outline into its solid white form (inverted in dark mode). A fade in the ground colour
- * sits behind the bar so content scrolling underneath never collides with it.
+ * Phosphor outline into its solid white form (inverted in dark mode). A faint, short fade in the
+ * ground colour sits under the bar's lower half; content above it stays crisp.
  */
 export function TabBar() {
   const { tab } = useUI();

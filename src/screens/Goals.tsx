@@ -110,7 +110,7 @@ export function Savings() {
   );
 
   return (
-    <div className="flex min-h-full flex-col gap-6 px-5 pt-safe pb-[calc(96px+env(safe-area-inset-bottom))]">
+    <div className="flex min-h-full flex-col gap-6 px-5 pt-safe pb-[calc(var(--tb-bottom)+82px)]">
       {/* ══ title and the view switch ══ */}
       <div className="flex flex-col gap-4">
         <header className="flex min-h-11 items-center pt-1.5">

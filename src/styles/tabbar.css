@@ -1,9 +1,11 @@
 /*
  * IPON tab bar (src/components/TabBar.tsx): a compact white capsule (hairline and soft shadow)
- * centred 14px above the safe area, sized to its four icon-only tabs (52 x 56px hit areas). A 44px
+ * centred just above the home indicator (--tb-bottom, set on .app-frame), sized to its four icon-only
+ * tabs (52 x 56px hit areas). A 44px
  * ink disc springs to the active tab (concentric with the capsule's ends), and the active glyph
  * cross-fades from its mid-grey Phosphor outline to its solid form in white. Dark mode inverts it:
- * a dark grey capsule with a white disc and a black glyph. No yellow in the bar. A fade in the ground colour behind the bar keeps scrolled content from running into it.
+ * a dark grey capsule with a white disc and a black glyph. No yellow in the bar. A faint, short
+ * fade in the ground colour sits under the bar's lower half only.
  * The slide is a transform; reduced motion snaps.
  */
 
@@ -19,7 +21,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(14px + env(safe-area-inset-bottom));
+  bottom: var(--tb-bottom, 14px); /* set on .app-frame: just above the home indicator */
   z-index: 20;
   display: flex;
   width: max-content;
@@ -35,17 +37,17 @@
   contain: layout style;
 }
 
-/* the fade under the bar, in the ground colour */
+/* a faint, short fade under the bar in the ground colour: it only reaches the bar's middle and is
+   never solid, so content beside and above the bar stays crisp */
 .tb-fade {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
   z-index: 19;
-  /* solid up to the bar's top edge (14 + 56px), then a 34px fade above it */
-  height: calc(104px + env(safe-area-inset-bottom));
+  height: calc(var(--tb-bottom, 14px) + 28px); /* half the 56px capsule */
   pointer-events: none;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--background) 0%, transparent) 0%, color-mix(in srgb, var(--background) 86%, transparent) 20%, var(--background) 33%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--background) 0%, transparent), color-mix(in srgb, var(--background) 70%, transparent));
 }
 
 /* the ink disc under the active tab */
