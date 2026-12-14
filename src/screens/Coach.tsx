@@ -77,7 +77,7 @@ export function Coach() {
         </div>
       </header>
 
-      <div className="no-scrollbar flex-1 overflow-y-auto overscroll-y-contain px-5 pt-3 pb-4">
+      <div className="no-scrollbar flex-1 overflow-y-auto px-5 pt-3 pb-4">
         {!s.chat.length && (
           <div className="card mb-3 flex flex-col items-center px-5 pt-5 pb-6 text-center">
             <Hachi mood="wave" size={120} className="relative" />

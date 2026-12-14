@@ -30,10 +30,14 @@ function measure(): [string, string][] {
   const de = document.documentElement;
   const se = document.scrollingElement ?? de;
   const sa = readSafeArea();
-  const frame = rect(document.querySelector('.app-frame'));
+  const frameEl = document.querySelector('.app-frame');
+  const frame = rect(frameEl);
+  const fcs = frameEl ? getComputedStyle(frameEl) : null;
+  // window.orientation is deprecated but is still what older iOS Safari reports
+  const orient = (window as Window & { orientation?: number }).orientation;
   const bar = rect(document.querySelector('nav.tb'));
   const sh = screenHeight();
-  const appH = de.style.getPropertyValue('--app-h') || 'not set (100%)';
+  const appH = de.style.getPropertyValue('--app-h') || 'not set';
   const mm = (q: string) => String(!!window.matchMedia?.(q).matches);
   return [
     ['Build', BUILD],
@@ -41,11 +45,15 @@ function measure(): [string, string][] {
     ['screen w x h, pixel ratio', `${screen.width} x ${screen.height}, ${window.devicePixelRatio}`],
     ['window.inner w x h', `${window.innerWidth} x ${window.innerHeight}`],
     ['visualViewport w x h, offsetTop', vv ? `${r(vv.width)} x ${r(vv.height)}, ${r(vv.offsetTop)}` : 'n/a'],
-    ['documentElement.clientHeight', String(de.clientHeight)],
+    ['visualViewport.scale', vv ? String(Math.round(vv.scale * 1000) / 1000) : 'n/a'],
+    ['documentElement.client w x h', `${de.clientWidth} x ${de.clientHeight}`],
+    ['matches (min-width: 560px)', mm('(min-width: 560px)')],
+    ['orientation (window / screen)', `${orient ?? 'n/a'} / ${screen.orientation?.type ?? 'n/a'}`],
     ['safe area top / bottom', `${sa.top} / ${sa.bottom}`],
     ['safe area left / right', `${sa.left} / ${sa.right}`],
-    ['--app-h (screen fit)', appH],
+    ['--app-h', appH],
     ['.app-frame top / bottom', frame ? `${frame.top} / ${frame.bottom} (${frame.width} x ${frame.height})` : 'not found'],
+    ['.app-frame position / height / radius', fcs ? `${fcs.position} / ${fcs.height} / ${fcs.borderRadius}` : 'not found'],
     ['tab bar top / bottom', bar ? `${bar.top} / ${bar.bottom}` : 'not found'],
     ['tab bar gap to frame bottom', bar && frame ? String(r(frame.bottom - bar.bottom)) : 'n/a'],
     ['tab bar gap to screen height', bar ? `${r(sh - bar.bottom)} (screen h ${sh})` : 'n/a'],
@@ -82,17 +90,38 @@ export function ScreenCheck({ open, onClose }: { open: boolean; onClose: () => v
   }, [open]);
   if (!open) return null;
 
+  // The panel is portalled to <body> and pinned with inline styles, so it covers the viewport and
+  // scrolls on its own whatever the app's layout CSS does. The header (with Close) stays on top.
   return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Screen check"
-      className="no-scrollbar fixed inset-0 z-[120] overflow-y-auto overscroll-contain bg-background text-foreground"
-      style={{ padding: 'max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))' }}
+      className="no-scrollbar bg-background text-foreground"
+      style={{
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        zIndex: 2147483000,
+        overflowX: 'hidden',
+        overflowY: 'auto',
+        WebkitOverflowScrolling: 'touch',
+        overscrollBehavior: 'contain',
+        padding: '0 16px max(16px, env(safe-area-inset-bottom))',
+      }}
     >
-      <div className="flex items-center justify-between gap-3 pb-3">
+      <div
+        className="sticky top-0 z-10 flex items-center justify-between gap-3 bg-background pb-3"
+        style={{ paddingTop: 'max(16px, env(safe-area-inset-top))' }}
+      >
         <h2 className="text-[20px] leading-7 font-bold">Screen check</h2>
-        <button type="button" onClick={onClose} className="press rounded-full bg-primary px-5 py-2.5 text-[15px] font-semibold text-primary-foreground">
+        <button
+          type="button"
+          onClick={onClose}
+          className="press min-h-[44px] min-w-[88px] rounded-full bg-primary px-5 text-[16px] font-semibold text-primary-foreground"
+        >
           Close
         </button>
       </div>
@@ -112,6 +141,13 @@ export function ScreenCheck({ open, onClose }: { open: boolean; onClose: () => v
           ),
         )}
       </dl>
+      <button
+        type="button"
+        onClick={onClose}
+        className="press mt-3 min-h-[48px] w-full rounded-full bg-primary text-[16px] font-semibold text-primary-foreground"
+      >
+        Close
+      </button>
     </div>,
     document.body,
   );
