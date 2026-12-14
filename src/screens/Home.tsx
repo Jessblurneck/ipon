@@ -28,6 +28,7 @@ import { SwipeDeck } from "../components/SwipeDeck";
 import { placeById } from "../components/Place";
 import { EmojiIcon, EmojiText } from "../components/EmojiIcon";
 import { WalletPocket } from "../components/WalletPocket";
+import { ScreenCheck, useScreenCheckTrigger } from "../components/ScreenCheck";
 
 const reducedMotion = () =>
   typeof window !== "undefined" &&
@@ -126,6 +127,8 @@ export function Home() {
     const id = setTimeout(() => setPoke(0), 1100);
     return () => clearTimeout(id);
   }, [poke]);
+  const [screenCheck, setScreenCheck] = useState(false);
+  const checkTap = useScreenCheckTrigger(() => setScreenCheck(true));
   const hour = now.getHours();
   const savedToday = st.savedToday;
   const mood: HachiMood = poke
@@ -194,7 +197,11 @@ export function Home() {
           <h1 className="truncate text-[24px] leading-[30px] font-extrabold tracking-[-0.03em]">
             {first}
           </h1>
-          <p className="truncate text-[14px] leading-5 font-medium text-muted-foreground">
+          {/* five quick taps on the greeting open the hidden screen check (for testing on a phone) */}
+          <p
+            onClick={checkTap}
+            className="truncate text-[14px] leading-5 font-medium text-muted-foreground"
+          >
             {greeting(now)}
           </p>
         </div>
@@ -506,6 +513,7 @@ export function Home() {
           )}
         </div>
       </section>
+      <ScreenCheck open={screenCheck} onClose={() => setScreenCheck(false)} />
     </div>
   );
 }

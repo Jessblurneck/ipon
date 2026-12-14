@@ -202,6 +202,14 @@ body {
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* The document itself never scrolls or rubber-bands: the app frame is pinned (position: fixed),
+   and each screen scrolls inside its own .scroll box. One scroller per screen, so iOS never hands
+   a swipe to the page instead of the content. */
+html,
+body {
+  overflow: hidden;
   overscroll-behavior: none;
 }
 
@@ -216,15 +224,19 @@ body {
 }
 
 /* The phone frame: on desktop a rounded panel, on phones full-screen. On phones it is pinned to
-   the viewport (inset: 0) instead of sized with 100dvh, so it always reaches the bottom edge,
-   including in the iOS home-screen app with a translucent status bar. */
+   the top of the viewport and is as tall as the viewport (100%), or as tall as the screen when
+   src/lib/viewport.ts finds the iOS home-screen app's layout viewport cut short by the status bar
+   (it then sets --app-h). */
 .app-frame {
-  /* How far the tab bar floats above the frame's bottom edge: on phones with a home indicator it
-     sits just above the indicator (34px inset -> 22px), otherwise 14px. The screens' bottom padding
-     uses the same value so the last content clears the bar. */
-  --tb-bottom: max(14px, calc(env(safe-area-inset-bottom) - 12px));
+  /* How far the tab bar floats above the frame's bottom edge, like a native floating tab bar: on
+     phones with a home indicator 14px (34px inset -> 14px; the indicator sits just under the bar),
+     otherwise 12px. The screens' bottom padding uses the same value so the last content clears it. */
+  --tb-bottom: max(12px, calc(env(safe-area-inset-bottom) - 20px));
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: var(--app-h, 100%);
   max-width: 440px;
   margin: 0 auto;
   overflow: hidden;
@@ -255,6 +267,7 @@ body {
   inset: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior-y: contain; /* bounces on its own; a swipe never passes on to the page */
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }

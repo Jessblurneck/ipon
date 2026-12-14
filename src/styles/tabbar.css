@@ -21,7 +21,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: var(--tb-bottom, 14px); /* set on .app-frame: just above the home indicator */
+  bottom: var(--tb-bottom, 12px); /* set on .app-frame: just above the home indicator */
   z-index: 20;
   display: flex;
   width: max-content;
@@ -45,7 +45,7 @@
   right: 0;
   bottom: 0;
   z-index: 19;
-  height: calc(var(--tb-bottom, 14px) + 28px); /* half the 56px capsule */
+  height: calc(var(--tb-bottom, 12px) + 28px); /* half the 56px capsule */
   pointer-events: none;
   background: linear-gradient(180deg, color-mix(in srgb, var(--background) 0%, transparent), color-mix(in srgb, var(--background) 70%, transparent));
 }

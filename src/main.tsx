@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
 import './index.css';
 import App from './App';
+import { initScreenFit } from './lib/viewport';
+
+initScreenFit();
 
 // Offline support for the web / home-screen app only. The Android and iOS shells
 // already ship every file inside the app, so the service worker must not run there.
