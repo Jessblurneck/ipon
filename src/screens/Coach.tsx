@@ -9,7 +9,7 @@ import { Rich, cx, tap } from '../components/ui';
 import { activeGoals } from '../lib/calc';
 import { t } from '../lib/i18n';
 import type { ChatMsg } from '../lib/types';
-import { Hachi } from '../components/Hachi';
+import { Hachi, HachiBadge, type HachiMood } from '../components/Hachi';
 import { EmojiText } from '../components/EmojiIcon';
 import { playSound } from '../lib/fx';
 
@@ -18,6 +18,8 @@ export function Coach() {
   const s = useApp();
   const [input, setInput] = useState('');
   const [typing, setTyping] = useState(false);
+  // Hachi's face in the header follows his last reply (a calm face for crisis replies, never a playful one)
+  const [face, setFace] = useState<HachiMood>('wave');
   const endRef = useRef<HTMLDivElement>(null);
   const first = s.name.split(' ')[0] || t('coach.friend');
 
@@ -39,6 +41,7 @@ export function Coach() {
       const r = reply(q, getState());
       pushChat({ role: 'hachi', text: r.text, action: r.action, chips: r.chips });
       setTyping(false);
+      setFace(r.sound === 'none' ? 'wave' : r.sound === 'error' ? 'worried' : r.action ? 'curious' : 'wave');
       if (r.sound !== 'none') playSound(r.sound ?? 'reply', getState().settings.sound);
     }, delay);
   };
@@ -49,6 +52,7 @@ export function Coach() {
     resolveChat(m.id, 'done');
     if (r) {
       celebrate({ amount: r.tx.amount, kind: r.tx.type, goal: r.goal, beforePct: r.beforePct, afterPct: r.afterPct, milestone: r.milestone, completed: r.completed, message: txFeedback(r, getState()) });
+      setFace(r.tx.type === 'deposit' ? (r.completed || r.milestone ? 'star' : 'cheer') : 'determined');
       setTimeout(() => pushChat({ role: 'hachi', text: t(r.tx.type === 'deposit' ? 'coach.doneIn' : 'coach.doneOut', { amount: money(r.tx.amount), goal: `${r.goal.emoji} ${r.goal.name}` }) }), 300);
     }
   };
@@ -61,7 +65,7 @@ export function Coach() {
       <header className="pt-safe z-10 bg-background px-5 pb-3">
         <div className="flex items-center gap-3 pt-2">
           <div className="hachi-avatar relative grid h-[52px] w-[52px] shrink-0 place-items-center overflow-hidden rounded-full bg-honey-tint">
-            <Hachi mood={typing ? 'think' : 'wave'} size={58} className="mt-3" />
+            <HachiBadge mood={typing ? 'think' : face} size={40} className="mt-1" />
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <div className="flex items-center gap-2">
@@ -76,7 +80,10 @@ export function Coach() {
             <button
               onClick={async () => {
                 tap();
-                if (await confirmDialog({ title: t('coach.clearTitle'), confirm: t('coach.clear') })) clearChat();
+                if (await confirmDialog({ title: t('coach.clearTitle'), confirm: t('coach.clear') })) {
+                  clearChat();
+                  setFace('wave');
+                }
               }}
               className="press -mr-1 flex h-11 items-center px-1 text-[13px] font-semibold text-muted-foreground hover:text-foreground"
             >
@@ -94,7 +101,7 @@ export function Coach() {
         </div>
         {!s.chat.length && (
           <div className="card mb-3 flex flex-col items-center px-5 pt-5 pb-6 text-center">
-            <Hachi mood="wave" size={120} className="relative" />
+            <Hachi mood="wave" size={120} animate className="relative" />
             <h2 className="relative mt-3 text-[20px] leading-[26px] font-bold tracking-[-0.02em]">{t('coach.welcome', { name: first })}</h2>
             <p className="relative mt-1.5 text-[15px] leading-[22px] text-muted-foreground">{t('coach.welcomeBody')}</p>
           </div>

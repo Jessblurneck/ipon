@@ -338,3 +338,69 @@ export function nudge(pts: Pt[], cx: number, cy: number, seed: string, amp: numb
 export const linePath = (pts: Pt[]) => `M${pts.map(([x, y]) => `${f(x)} ${f(y)}`).join('L')}Z`;
 /** A smooth open path through the points. */
 export const openPath = (pts: Pt[]) => crPath(pts, false);
+
+// ---------- the in-app mascot's faces and marks ----------
+//
+// The app shows the same bee (src/components/Hachi.tsx) with different faces. These parts are drawn
+// over BEE.head[0] in the same brush style; their seeds are new names, so nothing above changes.
+
+const EYE_AT: Pt[] = [
+  [13.5, 1],
+  [27, 0.5],
+];
+const eyeDots = (dx: number, dy: number, rx: number, ry: number, shine: number) =>
+  EYE_AT.flatMap(([x, y]) => [P(ellipse(x + dx, y + dy, rx, ry), INK), P(ellipse(x + dx + rx * 0.32, y + dy - ry * 0.36, shine, shine), '#FFFFFF')]);
+const arcs = (name: string, up: boolean, w: number) =>
+  EYE_AT.map(([x, y], i) => line(name + i, 0, up ? [[x - 3.2, y + 1.5], [x, y - 2.5], [x + 3.2, y + 1.5]] : [[x - 3.1, y - 0.4], [x, y + 2.1], [x + 3.1, y - 0.4]], 10, w, INK, 0.15));
+/** A small closed drop around (x, y), pointing up: fill, then a thin ink edge. */
+function smallDrop(name: string, x: number, y: number, s: number, fill: string): Shape[] {
+  const c: Pt[] = [[x, y - 2.8 * s], [x + 1.7 * s, y + 0.2 * s], [x + 1.5 * s, y + 1.9 * s], [x, y + 2.7 * s], [x - 1.5 * s, y + 1.9 * s], [x - 1.7 * s, y + 0.2 * s]];
+  return [P(crPath(c, true), fill), rib(jitterLine(crSample(c.concat([c[0], c[1]]), 16), S(name + 'j', 0), 0.08), 1.3, S(name + 'w', 0))];
+}
+/** A heart around (x, y), s units wide-ish: honey-pink fill, ink edge. */
+function heart(name: string, x: number, y: number, s: number): Shape[] {
+  const c: Pt[] = [[x, y - 1.2 * s], [x + 1.2 * s, y - 2.1 * s], [x + 2.2 * s, y - 1.2 * s], [x + 1.9 * s, y + 0.4 * s], [x, y + 2 * s], [x - 1.9 * s, y + 0.4 * s], [x - 2.2 * s, y - 1.2 * s], [x - 1.2 * s, y - 2.1 * s]];
+  return [P(crPath(c, true), '#FF7A8A'), rib(jitterLine(crSample(c.concat([c[0], c[1]]), 24), S(name + 'j', 0), 0.1), 1.6, S(name + 'w', 0))];
+}
+/** A four-point sparkle around (x, y) with radius r: honey fill, ink edge. */
+function sparkle(name: string, x: number, y: number, r: number): Shape[] {
+  const c: Pt[] = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (Math.PI * i) / 4 - Math.PI / 2;
+    const d = i % 2 ? r * 0.36 : r;
+    c.push([x + Math.cos(a) * d, y + Math.sin(a) * d]);
+  }
+  return [P(linePath(c), '#FFC42E'), rib(jitterLine(c.concat([c[0], c[1]]), S(name + 'j', 0), 0.1), 1.4, S(name + 'w', 0))];
+}
+
+/**
+ * Face parts and small marks for the mascot's moods, in bee units. Eyes replace BEE.eyes; a mouth
+ * replaces the smile at the end of BEE.head[0] (use HEAD_NO_SMILE under it). Marks are props drawn
+ * around the head; `ink` marks are plain strokes that the component colours for the theme.
+ */
+export const FACE = {
+  eyesHappy: arcs('eh', true, 2.5),
+  eyesClosed: arcs('ec', false, 2.3),
+  eyesUp: eyeDots(0.9, -1.4, 2.7, 3.6, 1),
+  eyesWide: eyeDots(0, -0.4, 3.5, 4.6, 1.35),
+  eyesStar: EYE_AT.flatMap(([x, y], i) => sparkle('es' + i, x, y, 4.6)),
+  browsWorried: [line('bw0', 0, [[10.3, -4.4], [13.6, -5.4], [16.9, -7.2]], 8, 1.9, INK, 0.1), line('bw1', 0, [[23.6, -7.4], [27, -5.8], [30.3, -4.8]], 8, 1.9, INK, 0.1)],
+  browsSet: [line('bs0', 0, [[10.3, -7.2], [13.6, -6.1], [16.9, -4.3]], 8, 2.2, INK, 0.1), line('bs1', 0, [[23.6, -4.6], [27, -6.4], [30.3, -7.4]], 8, 2.2, INK, 0.1)],
+  browUp: [line('bu', 0, [[23.4, -6.4], [27, -8.6], [30.6, -7.4]], 8, 1.9, INK, 0.1)],
+  mouthOpen: [P(crPath([[15.6, 7.1], [20.4, 7.7], [25.2, 6.9], [24.1, 10.8], [20.4, 13.4], [16.7, 10.9]], true), INK), P(ellipse(20.5, 11.5, 2.1, 1.05), '#FF7A6B')],
+  mouthO: [P(ellipse(20.4, 10, 2.1, 2.6), INK)],
+  mouthSmallO: [P(ellipse(20.6, 9.6, 1.4, 1.7), INK)],
+  mouthFrown: [line('mf', 0, [[16.8, 11.4], [20.4, 8.8], [24.2, 11]], 10, 2.1, INK, 0.15)],
+  mouthWobble: [line('mw', 0, [[16.4, 10], [18.4, 8.8], [20.4, 10], [22.4, 8.8], [24.4, 10]], 14, 1.9, INK, 0.1)],
+  mouthSide: [line('ms', 0, [[17.6, 9.6], [20.8, 9.8], [23.9, 7.8]], 8, 2, INK, 0.15)],
+  mouthSet: [line('md', 0, [[16.4, 8.4], [20.4, 10.1], [24.4, 8.2]], 10, 2.2, INK, 0.15)],
+  mouthGrin: [P(crPath([[16, 7.3], [20.4, 7.9], [24.8, 7.1], [23.2, 10.2], [20.4, 11.4], [17.5, 10.3]], true), INK)],
+  tears: [...smallDrop('t0', 10.6, 7.8, 1.1, '#7CC6F0'), ...smallDrop('t1', 30.4, 7.2, 1, '#7CC6F0')],
+  sweat: smallDrop('sw', 43.5, 0.5, 1.4, '#9AD6F5'),
+  blush: [P(crPath(blobPts(S('bl1', 0), 8.4, 7.4, 4.6, 2.8, 10, 0.06), true), '#FF8A7A'), P(crPath(blobPts(S('bl2', 0), 33, 6.6, 4.1, 2.7, 10, 0.06), true), '#FF8A7A')],
+  hearts: [...heart('h0', 44, -24, 2.6), ...heart('h1', 51, -36, 1.8)],
+  sparkles: [...sparkle('s0', -42, -34, 5.5), ...sparkle('s1', 47, -22, 4), ...sparkle('s2', -48, -14, 3)],
+  sparkle: sparkle('s3', 47, -24, 4.4),
+};
+/** The head without its smile (headSet draws the smile last), for faces with another mouth. */
+export const HEAD_NO_SMILE = BEE.head[0].slice(0, -1);

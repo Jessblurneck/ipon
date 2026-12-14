@@ -99,7 +99,7 @@ export function Savings() {
   if (!goals.length && !funds.length && !archived.length)
     return (
       <div className="flex flex-col items-center px-6 pt-safe pb-32 text-center">
-        <Hachi mood="think" size={140} className="mt-16" />
+        <Hachi mood="sleepy" size={140} className="mt-16" />
         <h2 className="mt-5 text-[20px] font-bold">{t('goals.emptyTitle')}</h2>
         <p className="mt-1.5 text-[15px] text-muted-foreground">{t('goals.emptyBody')}</p>
         <Button className="mt-6" size="lg" icon="plus" onClick={() => openSheet({ name: 'goal' })}>

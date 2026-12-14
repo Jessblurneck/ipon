@@ -230,13 +230,25 @@ const NAV: Record<Exclude<NavIconName, 'bee'>, { regular: string; fill: string }
   plan: { regular: P.calendarCheck.d[0], fill: 'M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM169.66,133.66l-48,48a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L116,164.69l42.34-42.35a8,8,0,0,1,11.32,11.32ZM48,80V48H72v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80Z' }, // calendar-check / calendar-check-fill
 };
 
-// IPON's bee on the 256 grid (no Phosphor equivalent): body, two stripes, raised wings, antennae.
-// The right half mirrors the left about x = 128.
+// Hachi's head on the 256 grid (no Phosphor equivalent), drawn from the mascot's silhouette: the
+// round head, his cap with the brim pointing right, curled antennae with round tips, dot eyes and a
+// small smile. Moved 8 left and 4 down (HEAD_T) so the head sits optically centred in the tab.
+const HEAD_T = 'translate(-8 4)';
 const NB = {
-  body: { cx: 128, cy: 164, rx: 44, ry: 60 },
-  stripes: [148, 180], // stripe ends sit on the body outline: half-width 42.41 at 16 units off centre
-  wings: ['M110,107 C96,72 52,52 38,72 C26,92 56,122 88,132', 'M146,107 C160,72 204,52 218,72 C230,92 200,122 168,132'],
-  antennae: ['M118,105 L110,72', 'M138,105 L146,72'],
+  cap: 'M69.5 122 C71 70 185 70 186.5 122', // the dome, over the top third of the head
+  face: 'M69.5 122 A64 64 0 1 0 186.5 122', // the rest of the round head, under the cap band
+  band: 'M69.5 122 H222', // cap band and brim
+  silhouette: 'M69.5 122 C71 70 185 70 186.5 122 A64 64 0 1 1 69.5 122 Z',
+  antennae: ['M108 84 C104 64 92 50 78 46', 'M148 84 C152 64 164 50 178 46'],
+  tips: [
+    [72, 42],
+    [184, 42],
+  ],
+  eyes: [
+    [106, 158],
+    [150, 158],
+  ],
+  smile: 'M114 182 Q128 194 142 182',
 };
 
 /**
@@ -252,44 +264,53 @@ export function NavIcon({ name, active = false, size = 24, ...rest }: { name: Na
       </svg>
     );
   }
-  const { cx, cy, rx, ry } = NB.body;
   if (!active) {
     return (
       <svg width={size} height={size} viewBox="0 0 256 256" fill="none" aria-hidden="true" {...rest}>
-        <g stroke="currentColor" strokeWidth={16} strokeLinecap="round" strokeLinejoin="round">
-          {NB.wings.map((d) => (
-            <path key={d} d={d} />
-          ))}
-          <ellipse cx={cx} cy={cy} rx={rx} ry={ry} />
-          <line x1={85.6} y1={NB.stripes[0]} x2={170.4} y2={NB.stripes[0]} />
-          <line x1={85.6} y1={NB.stripes[1]} x2={170.4} y2={NB.stripes[1]} />
-          {NB.antennae.map((d) => (
-            <path key={d} d={d} />
-          ))}
+        <g transform={HEAD_T}>
+          <g stroke="currentColor" strokeWidth={16} strokeLinecap="round" strokeLinejoin="round">
+            <path d={NB.cap} />
+            <path d={NB.face} />
+            <path d={NB.band} />
+            {NB.antennae.map((d) => (
+              <path key={d} d={d} />
+            ))}
+            <path d={NB.smile} strokeWidth={14} />
+          </g>
+          <g fill="currentColor">
+            {[...NB.tips, ...NB.eyes].map(([x, y]) => (
+              <circle key={x * 1000 + y} cx={x} cy={y} r={12} />
+            ))}
+          </g>
         </g>
       </svg>
     );
   }
-  // Solid: the regular strokes' outer edge, filled, with a 12-unit gap cut between wings and body
-  // and the two stripes knocked out.
+  // Solid: the head and cap filled, with the eyes, the smile and a thin cap band knocked out.
   return (
     <svg width={size} height={size} viewBox="0 0 256 256" aria-hidden="true" {...rest}>
       <defs>
         <mask id={mid} maskUnits="userSpaceOnUse" x={0} y={0} width={256} height={256}>
-          <g fill="#fff" stroke="#fff" strokeWidth={16} strokeLinecap="round" strokeLinejoin="round">
-            {NB.wings.map((d) => (
-              <path key={d} d={d} />
-            ))}
-            {NB.antennae.map((d) => (
-              <path key={d} d={d} fill="none" />
-            ))}
-          </g>
-          <ellipse cx={cx} cy={cy} rx={rx + 20} ry={ry + 20} fill="#000" />
-          <ellipse cx={cx} cy={cy} rx={rx + 8} ry={ry + 8} fill="#fff" />
-          <g stroke="#000" strokeWidth={14}>
-            {NB.stripes.map((y) => (
-              <line key={y} x1={0} y1={y} x2={256} y2={y} />
-            ))}
+          <g transform={HEAD_T}>
+            <g fill="#fff" stroke="#fff" strokeWidth={16} strokeLinecap="round" strokeLinejoin="round">
+              <path d={NB.silhouette} />
+              <path d={NB.band} fill="none" />
+              {NB.antennae.map((d) => (
+                <path key={d} d={d} fill="none" />
+              ))}
+            </g>
+            <g fill="#fff">
+              {NB.tips.map(([x, y]) => (
+                <circle key={x} cx={x} cy={y} r={12} />
+              ))}
+            </g>
+            <g fill="#000">
+              {NB.eyes.map(([x, y]) => (
+                <circle key={x} cx={x} cy={y} r={13} />
+              ))}
+            </g>
+            <path d="M82 122 H174" stroke="#000" strokeWidth={10} strokeLinecap="round" />
+            <path d={NB.smile} fill="none" stroke="#000" strokeWidth={14} strokeLinecap="round" />
           </g>
         </mask>
       </defs>

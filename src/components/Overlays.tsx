@@ -121,7 +121,7 @@ export function CelebrationOverlay() {
         <p className="mt-2 text-[15px] leading-5 font-medium opacity-70">
           <EmojiText text={line} />
         </p>
-        <Hachi mood={dep ? 'cheer' : 'cry'} size={140} className="mt-8" />
+        <Hachi mood={dep ? (big ? 'star' : 'cheer') : 'sad'} size={140} animate className="mt-8" />
       </div>
       <p className="absolute inset-x-0 bottom-[max(32px,calc(env(safe-area-inset-bottom)+20px))] text-center text-[13px] leading-[18px] opacity-70">{t('cel.tap')}</p>
     </div>

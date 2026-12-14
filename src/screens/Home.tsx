@@ -341,7 +341,7 @@ export function Home() {
                       className="absolute top-2.5 right-4"
                       aria-label={t("home.askHachi")}
                     >
-                      <Hachi mood={mood} size={64} />
+                      <Hachi mood={mood} size={64} facing="left" animate />
                     </button>
                   )}
                   <div
@@ -400,7 +400,7 @@ export function Home() {
               className="absolute top-1/2 right-4 -translate-y-1/2"
               aria-label={t("home.askHachi")}
             >
-              <Hachi mood={mood} size={64} />
+              <Hachi mood={mood} size={64} facing="left" animate />
             </button>
             <div className="relative flex max-w-[calc(100%-76px)] flex-col">
               <span className="today-sub text-[13px] leading-[18px] font-semibold">

@@ -108,7 +108,7 @@ export function Track() {
 
         {/* today: Hachi, the nudge and the one primary action on the screen */}
         <section className="card flex items-center gap-3 py-3.5 pr-3.5 pl-3">
-          <Hachi mood={st.savedToday ? 'proud' : st.atRisk ? 'determined' : 'wave'} size={46} />
+          <Hachi mood={st.savedToday ? 'love' : st.atRisk ? 'determined' : 'wave'} size={48} />
           <div className="flex min-w-0 flex-1 flex-col">
             <span className="eyebrow">{t('home.today')}</span>
             <span className="mt-0.5 text-[15px] leading-5 font-semibold text-pretty">{hasFocus ? t('home.nudge.start', { amount: money(focusLeft), name: focus.g.name }) : t(st.savedToday ? 'track.logged' : st.atRisk ? 'track.atRisk' : 'track.start')}</span>

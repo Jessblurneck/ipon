@@ -797,6 +797,49 @@ input[type="range"]::-moz-range-thumb {
   background: radial-gradient(closest-side, var(--glow-soft), transparent);
   pointer-events: none;
 }
+/* Hachi: the cream sticker edge under his ink outline shows on the dark theme only */
+.hachi-h {
+  display: none;
+}
+.dark .hachi-h {
+  display: inline;
+}
+/* idle motion (only where a screen asks for it): a slow hover, a light wing flutter, a rare blink */
+@media (prefers-reduced-motion: no-preference) {
+  .hachi-live .hachi-bob {
+    animation: hachi-bob 3.4s ease-in-out infinite;
+  }
+  .hachi-live .hachi-flap {
+    animation: hachi-flap 0.42s ease-in-out infinite alternate;
+  }
+  .hachi-live .hachi-blink {
+    animation: hachi-blink 5.6s ease-in-out infinite;
+  }
+}
+@keyframes hachi-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes hachi-flap {
+  to {
+    transform: rotate(-12deg);
+  }
+}
+@keyframes hachi-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  94% {
+    transform: scaleY(0.1);
+  }
+}
 /* the Hachi coach avatar: a thin honey ring with a tight bloom */
 .dark .hachi-avatar {
   box-shadow:
