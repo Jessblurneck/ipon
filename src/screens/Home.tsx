@@ -29,6 +29,7 @@ import { placeById } from "../components/Place";
 import { EmojiIcon, EmojiText } from "../components/EmojiIcon";
 import { WalletPocket } from "../components/WalletPocket";
 import { ScreenCheck, useScreenCheckTrigger } from "../components/ScreenCheck";
+import { isSplashShowing } from "../components/Splash";
 
 const reducedMotion = () =>
   typeof window !== "undefined" &&
@@ -39,7 +40,9 @@ function useCountUp(target: number, ms = 600) {
   const [v, setV] = useState(() => (reducedMotion() ? target : 0));
   const done = useRef(false);
   useEffect(() => {
-    if (done.current || reducedMotion()) {
+    // under the launch screen nobody sees the count, so it would only cost frames: jump instead
+    if (done.current || reducedMotion() || isSplashShowing()) {
+      done.current = true;
       setV(target);
       return;
     }
