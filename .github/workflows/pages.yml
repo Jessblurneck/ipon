@@ -1,0 +1,82 @@
+# Publishes the IPON web app to GitHub Pages: https://jessblurneck.github.io/ipon/
+#
+# Every push to "main" builds the app and replaces the live site. The home-screen app
+# on your iPhone loads from that address, so it picks up the new version the next
+# time you open it (the offline service worker swaps to the new files on its own).
+#
+# One-time setting on GitHub: Settings > Pages > "Build and deployment" > Source must
+# be "GitHub Actions". Until that is set, this workflow fails at the deploy step.
+#
+# The app is built with relative paths (base: './' in vite.config.ts), so it works
+# under the /ipon/ sub-path without any extra settings.
+
+name: Deploy web app to GitHub Pages
+
+on:
+  # Runs on every push to the main branch.
+  push:
+    branches: [main]
+  # Also lets you start it by hand from the "Actions" tab ("Run workflow" button).
+  workflow_dispatch:
+
+# Only what this workflow needs: read the code, publish to Pages, and prove to Pages
+# that the upload really came from this repository (id-token).
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Only one deploy at a time. If you push twice quickly, the second deploy waits for
+# the first to finish instead of cutting it off halfway.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out the project
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          # Same Node version as the iOS build; Node 24 is an LTS release.
+          node-version: 24
+          cache: npm
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+
+      - name: Build the web app (Vite, output in dist/)
+        run: npm run build
+
+      - name: Read the GitHub Pages settings
+        # Checks that Pages is turned on for this repository and prepares the deploy.
+        uses: actions/configure-pages@v6
+
+      - name: Upload the built app for GitHub Pages
+        uses: actions/upload-pages-artifact@v5
+        with:
+          # Everything in dist/ becomes the website.
+          path: dist
+
+  deploy:
+    # Starts only after the build job above has finished without errors.
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    # The "github-pages" environment shows the live link on the repository's main page
+    # and in the run summary.
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Publish to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
