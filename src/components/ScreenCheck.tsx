@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { isStandalone, readSafeArea, screenHeight } from '../lib/viewport';
+import { isStandalone, readSafeArea, screenHeight, screenFit, setLayoutMode, LAYOUT_MODES, type LayoutMode } from '../lib/viewport';
 
 /*
  * Hidden "screen check": a plain read-out of the viewport, safe-area and layout numbers, for checking
@@ -39,8 +39,14 @@ function measure(): [string, string][] {
   const sh = screenHeight();
   const appH = de.style.getPropertyValue('--app-h') || 'not set';
   const mm = (q: string) => String(!!window.matchMedia?.(q).matches);
+  const fit = screenFit();
+  const html = rect(de);
+  const hcs = getComputedStyle(de);
+  const bcs = getComputedStyle(document.body);
   return [
     ['Build', BUILD],
+    ['layout mode (chosen / in use)', fit ? `${MODE_LABEL[fit.mode]} / ${fit.applied ? MODE_LABEL[fit.applied] : 'plain'}` : 'not started'],
+    ['short-viewport signature', fit ? `${fit.signature ? 'detected' : 'not detected'} (inner h ${fit.innerH} + top ${fit.top}, screen h ${fit.screenH})` : 'n/a'],
     ['standalone (nav, media, app)', `${nav.standalone}, ${mm('(display-mode: standalone)')}, ${isStandalone()}`],
     ['screen w x h, pixel ratio', `${screen.width} x ${screen.height}, ${window.devicePixelRatio}`],
     ['window.inner w x h', `${window.innerWidth} x ${window.innerHeight}`],
@@ -52,6 +58,10 @@ function measure(): [string, string][] {
     ['safe area top / bottom', `${sa.top} / ${sa.bottom}`],
     ['safe area left / right', `${sa.left} / ${sa.right}`],
     ['--app-h', appH],
+    ['html / body computed height', `${hcs.height} / ${bcs.height}`],
+    ['html / body overflow-y', `${hcs.overflowY} / ${bcs.overflowY}`],
+    ['html rect top / bottom (w x h)', html ? `${html.top} / ${html.bottom} (${html.width} x ${html.height})` : 'n/a'],
+    ['window.scrollY', String(r(window.scrollY))],
     ['.app-frame top / bottom', frame ? `${frame.top} / ${frame.bottom} (${frame.width} x ${frame.height})` : 'not found'],
     ['.app-frame position / height / radius', fcs ? `${fcs.position} / ${fcs.height} / ${fcs.borderRadius}` : 'not found'],
     ['tab bar top / bottom', bar ? `${bar.top} / ${bar.bottom}` : 'not found'],
@@ -61,6 +71,8 @@ function measure(): [string, string][] {
     ['user agent', navigator.userAgent],
   ];
 }
+
+const MODE_LABEL: Record<LayoutMode, string> = { a: 'A (new)', b: 'B', off: 'Off' };
 
 /** Returns a click handler that opens the screen check after five taps within two seconds. */
 export function useScreenCheckTrigger(open: () => void) {
@@ -77,9 +89,23 @@ export function useScreenCheckTrigger(open: () => void) {
 
 export function ScreenCheck({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [rows, setRows] = useState<[string, string][]>([]);
+  const [mode, setMode] = useState<LayoutMode | null>(null);
+  const [signature, setSignature] = useState(false);
+  const refresh = () => {
+    const fit = screenFit();
+    setMode(fit?.mode ?? null);
+    setSignature(!!fit?.signature);
+    setRows(measure());
+  };
+  const choose = (m: LayoutMode) => {
+    setLayoutMode(m);
+    refresh();
+    // and again once the new layout has been laid out and painted
+    requestAnimationFrame(() => requestAnimationFrame(refresh));
+  };
   useEffect(() => {
     if (!open) return;
-    const update = () => setRows(measure());
+    const update = refresh;
     update();
     const id = setInterval(update, 1000);
     window.addEventListener('resize', update);
@@ -125,6 +151,36 @@ export function ScreenCheck({ open, onClose }: { open: boolean; onClose: () => v
           Close
         </button>
       </div>
+      <p className="pb-3 text-[15px] leading-5 font-semibold">If the app looks wrong, tap B or Off, then send a screenshot of this panel.</p>
+      <section className="card mb-3 px-4 pt-3 pb-4" aria-label="Layout mode">
+        <div className="flex items-baseline justify-between gap-3">
+          <h3 className="text-[17px] leading-6 font-bold">Layout mode</h3>
+          <span className="text-right text-[13px] leading-[18px] text-muted-foreground">
+            signature {signature ? 'detected' : 'not detected'}
+          </span>
+        </div>
+        <div className="mt-3 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Layout mode">
+          {LAYOUT_MODES.map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={mode === m}
+              onClick={() => choose(m)}
+              className={
+                'press min-h-[56px] rounded-2xl text-[17px] font-bold ' +
+                (mode === m ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground')
+              }
+            >
+              {MODE_LABEL[m]}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-[13px] leading-[18px] text-muted-foreground">
+          Active: {mode ? MODE_LABEL[mode] : 'not started'}
+          {mode && mode !== 'off' && !signature ? ' (not needed on this screen: plain layout in use)' : ''}
+        </p>
+      </section>
       <p className="pb-3 text-[13px] leading-[18px] text-muted-foreground">Screenshot this screen to share it. CSS pixels, live.</p>
       <dl className="list-card">
         {rows.map(([k, v]) =>

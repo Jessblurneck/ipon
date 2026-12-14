@@ -258,6 +258,64 @@ body {
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
+/* Scrolling: the document never rubber-bands, and a swipe that reaches the end of a list bounces the
+   list instead of being handed on to the page (which made the next swipe feel stuck on iOS).
+   Everywhere except the "Off" layout mode, which is kept exactly as the previous layout. */
+html:not([data-vfix-mode='off']) {
+  overscroll-behavior: none;
+}
+html:not([data-vfix-mode='off']) .scroll,
+html:not([data-vfix-mode='off']) .scroll-contain {
+  overscroll-behavior-y: contain;
+}
+
+/* Screen fit for the iOS home-screen app (src/lib/viewport.ts sets data-vfix and --app-h only when
+   the page's viewport is shorter than the screen by the top safe-area inset). The DOCUMENT grows to
+   the screen height (the community workaround for WebKit bugs 236445 / 254868:
+   html { min-height: calc(100% + env(safe-area-inset-top)) }), and the frame fills the document
+   instead of the short viewport. Mode "b" also locks html and body scrolling. */
+@media (max-width: 559.98px) {
+  html[data-vfix] {
+    height: var(--app-h, calc(100% + env(safe-area-inset-top)));
+  }
+  html[data-vfix] body {
+    position: relative; /* the frame's containing block: the full document, not the viewport */
+    height: 100%;
+    margin: 0;
+  }
+  html[data-vfix] .app-frame {
+    position: absolute;
+    inset: auto;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 100%;
+  }
+  html[data-vfix='b'],
+  html[data-vfix='b'] body {
+    overflow: hidden;
+  }
+  /* the launch screen (position: fixed) covers the same full screen height */
+  html[data-vfix] .splash {
+    bottom: auto;
+    height: var(--app-h, calc(100% + env(safe-area-inset-top)));
+  }
+}
+
+/* A solid band in the ground colour behind the status bar (exactly the top safe-area inset tall),
+   so content scrolled up never runs under the clock and the Dynamic Island. Above the screens and
+   pushed pages, below sheets, dialogs and toasts. */
+.status-band {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  height: env(safe-area-inset-top);
+  background: var(--background);
+  pointer-events: none;
+}
+
 .scroll::-webkit-scrollbar,
 .no-scrollbar::-webkit-scrollbar {
   display: none;

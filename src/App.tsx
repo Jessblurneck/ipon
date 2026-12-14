@@ -112,6 +112,8 @@ export default function App() {
               <Page route={r} />
             </div>
           ))}
+          {/* solid ground colour behind the status bar: scrolled content never runs under the clock */}
+          <div className="status-band" aria-hidden="true" />
           </div>
 
           <QuickSaveSheet />
