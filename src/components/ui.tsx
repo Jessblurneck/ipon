@@ -5,7 +5,7 @@ import { EmojiText } from './EmojiIcon';
 import { back } from '../lib/ui';
 import { getState } from '../lib/store';
 import { haptic } from '../lib/native';
-import { tapSound } from '../lib/fx';
+import { playSound } from '../lib/fx';
 import { t } from '../lib/i18n';
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ');
@@ -13,7 +13,7 @@ export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Bool
 export function tap(kind: 'light' | 'medium' = 'light') {
   const s = getState().settings;
   void haptic(kind, s.haptics);
-  tapSound(s.sound && kind === 'medium');
+  playSound('tap', s.sound && kind === 'medium');
 }
 
 /**

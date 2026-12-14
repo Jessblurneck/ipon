@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useApp, deleteTx, updateGoal } from '../lib/store';
-import { flowSeries, fundsOnly, goalStats, goalsOnly, roundUp, totals } from '../lib/calc';
+import { flowSeries, fundsOnly, goalStats, goalsOnly, roundUp, signed, totals } from '../lib/calc';
 import { money, pctLabel } from '../lib/format';
 import { fmtDate, humanDays, addDays, relDay, dayKey, monthShort } from '../lib/dates';
 import { t, tn, type Key } from '../lib/i18n';
@@ -11,8 +11,9 @@ import { DeckWalletCard, MASK, cardData } from '../components/WalletCard';
 import { SwipeDeck } from '../components/SwipeDeck';
 import { Sheet } from '../components/Sheet';
 import { PlaceBadge, placeById, placeName, type PlaceGroup } from '../components/Place';
-import { Icon } from '../components/Icon';
+import { Icon, type IconName } from '../components/Icon';
 import { FUND_PRESETS } from './Funds';
+import '../styles/wallet.css';
 import type { Goal, Tx } from '../lib/types';
 import { Hachi } from '../components/Hachi';
 import { EmojiIcon, EmojiText } from '../components/EmojiIcon';
@@ -27,21 +28,27 @@ const openPocket = (g: Goal) => {
   push(g.kind === 'goal' ? { name: 'goal', id: g.id } : { name: 'fund', id: g.id });
 };
 const editPocket = (g: Goal) => openSheet(g.kind === 'goal' ? { name: 'goal', id: g.id } : { name: 'fund', id: g.id });
-/** The provider (GCash, BPI...) when the pocket has a place, else the pocket's own name. */
-const pocketTitle = (g: Goal) => {
+/** The pocket's name and, when it has one, the provider it is kept in (for screen readers). */
+const pocketLabel = (g: Goal, amount: string) => {
   const place = placeById(g.where);
-  return place ? placeName(place) : g.name;
+  return [g.name, place && placeName(place), amount].filter(Boolean).join(', ');
 };
 
-/** The bar and legend colour for each "where it's kept" group (tokens in index.css). */
-const GROUP_COLOR: Record<Group, string> = { ewallet: 'var(--split-ewallet)', bank: 'var(--split-bank)', cash: 'var(--split-cash)', none: 'var(--split-none)' };
+/**
+ * The split bar and legend colour for each "where it's kept" group. These sit on the charcoal total
+ * card in both themes, so they are light tints chosen for a dark ground (all paired with a label).
+ */
+const GROUP_COLOR: Record<Group, string> = { ewallet: '#8AB4FF', bank: '#FFC42E', cash: '#7EE2A8', none: '#A1A1AA' };
+
+/** A shorter mask for the small "this month" figure. */
+const MASK_SHORT = '₱ ••••';
 
 /**
- * Wallet tab, one family of three views (Accounts, Goals, Funds), top to bottom: the title and the
- * view switch; one hero card with the total, the eye toggle, where the money is kept (a split bar
- * with a labelled legend) or, for goals, the progress toward their targets, and the one primary
- * action, Add savings; then the pockets as one grouped list (or as the card deck, a small two-state
- * switch away); then, for accounts and funds, the "Add a fund" presets in a tidy grid.
+ * Wallet tab, one family of three views (Accounts, Goals, Funds), top to bottom: the title with the
+ * hide-balances eye, and the view switch; the charcoal total card (the total, this month's change and
+ * where the money is kept, or for goals the progress toward their targets) on a faint honeycomb;
+ * four quick actions (Add savings, Withdraw, Statistics, New pocket); then the pockets as a stacked
+ * card deck (goals as a list); then, for accounts and funds, the "Add a fund" presets.
  */
 export function Savings() {
   const s = useApp();
@@ -51,9 +58,8 @@ export function Savings() {
   const funds = useMemo(() => fundsOnly(s).map((g) => ({ g, st: goalStats(g, s.txs) })), [s]);
   // shared with Home's pocket and remembered
   const masked = useBalancesHidden();
-  const [layout, setLayout] = useState<'grid' | 'list'>('list');
   const [showDone, setShowDone] = useState(false);
-  // the account deck: which card is on top, and the "all accounts" sheet
+  // the pocket deck: which card is on top, and the "see all" sheet
   const [deckIdx, setDeckIdx] = useState(0);
   const [allOpen, setAllOpen] = useState(false);
   useEffect(() => setDeckIdx(0), [view]);
@@ -61,7 +67,7 @@ export function Savings() {
   const isFunds = view === 'funds';
   const pool = view === 'goals' ? goals : view === 'funds' ? funds : [...funds, ...goals];
   const active = pool.filter((x) => !x.st.done);
-  // the list and the deck run e-wallets, banks, cash, then pockets without a place
+  // the deck runs e-wallets, banks, cash, then pockets without a place
   const stack = GROUPS.flatMap((gr) => active.filter((x) => groupOf(x.g) === gr));
   const done = goals.filter((x) => x.st.done);
   const archived = s.goals.filter((g) => g.archived);
@@ -77,6 +83,15 @@ export function Savings() {
     const saved = open.reduce((a, x) => a + Math.min(x.g.target, x.st.saved), 0);
     return { saved, target, pct: target > 0 ? (saved / target) * 100 : 0 };
   }, [goals]);
+  // this calendar month's net change in the pockets shown (real deposits minus withdrawals; starting
+  // balances entered when a pocket was created do not count)
+  const poolIds = new Set(pool.map((x) => x.g.id));
+  const now = new Date();
+  const monthNet = s.txs.reduce((a, tx) => {
+    if (tx.initial || !poolIds.has(tx.goalId)) return a;
+    const d = new Date(tx.date);
+    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() ? a + signed(tx) : a;
+  }, 0);
 
   const hasEf = funds.some((x) => x.g.kind === 'emergency');
   const unused = FUND_PRESETS.filter((p) => (p.kind === 'emergency' ? !hasEf : !s.goals.some((g) => !g.archived && g.name.toLowerCase() === t(p.name).toLowerCase())));
@@ -93,7 +108,7 @@ export function Savings() {
       </div>
     );
 
-  const listTitle = t(view === 'goals' ? 'savings.goals' : isFunds ? 'savings.funds' : 'wallet.accounts');
+  const listTitle = t(view === 'goals' ? 'savings.goals' : isFunds ? 'savings.funds' : 'wallet.pockets');
   const createGoalRow = (
     <button
       onClick={() => {
@@ -110,11 +125,14 @@ export function Savings() {
   );
 
   return (
-    <div className="flex min-h-full flex-col gap-6 px-5 pt-safe pb-[calc(var(--tb-bottom)+82px)]">
-      {/* ══ title and the view switch ══ */}
+    <div className="flex min-h-full flex-col gap-5 px-5 pt-safe pb-[calc(var(--tb-bottom)+82px)]">
+      {/* ══ title with the hide-balances eye, and the view switch ══ */}
       <div className="flex flex-col gap-4">
-        <header className="flex min-h-11 items-center pt-1.5">
+        <header className="flex min-h-11 items-center justify-between gap-3 pt-1.5">
           <h1 className="text-[28px] leading-[34px] font-extrabold tracking-[-0.025em]">{t('savings.title')}</h1>
+          <button onClick={() => (tap(), setBalancesHidden(!masked))} className="press icon-btn" aria-pressed={masked} aria-label={t('wallet.hide')}>
+            <Icon name={masked ? 'eyeOff' : 'eye'} size={18} />
+          </button>
         </header>
         <Segmented<SavingsView>
           value={view}
@@ -127,80 +145,82 @@ export function Savings() {
         />
       </div>
 
-      {/* ══ hero: the total (or goal progress), where it is kept, and the one primary action ══ */}
-      <section className="card glow-hero px-5 pt-2.5 pb-5">
-        <div className="-mb-0.5 flex min-h-11 items-center justify-between gap-3">
-          <span className="eyebrow">{view === 'goals' ? t('goals.inGoals') : tn('wallet.across', pool.length)}</span>
-          <button
-            onClick={() => (tap(), setBalancesHidden(!masked))}
-            className="press icon-btn"
-            aria-pressed={masked}
-            aria-label={t('wallet.hide')}
-          >
-            <Icon name={masked ? 'eyeOff' : 'eye'} size={18} />
-          </button>
-        </div>
+      {/* ══ the charcoal total card and the four quick actions ══ */}
+      <div className="flex flex-col gap-4">
+        <section className="wallet-total glow-hero" aria-label={view === 'goals' ? t('goals.inGoals') : t('wallet.totalSavings')}>
+          <HoneycombLines />
+          <span className="wallet-total-eyebrow">{view === 'goals' ? t('goals.inGoals') : tn('wallet.totalOf', pool.length)}</span>
+          {view === 'goals' ? (
+            <span className="relative mt-1.5 flex flex-wrap items-baseline gap-x-2">
+              <TotalMoney text={cash(goalSum.saved)} />
+              <span className="wallet-total-soft num text-[14px] font-semibold">{t('common.of', { amount: cash(goalSum.target) })}</span>
+            </span>
+          ) : (
+            <TotalMoney text={cash(poolTotal)} className="mt-1.5" />
+          )}
+          <MonthChange net={monthNet} masked={masked} />
 
-        {view === 'goals' ? (
-          <>
-            <div className="flex flex-wrap items-baseline gap-x-2">
-              <HeroMoney text={cash(goalSum.saved)} />
-              <span className="num text-[14px] font-medium text-muted-foreground">{t('common.of', { amount: cash(goalSum.target) })}</span>
-            </div>
-            <Bar pct={goalSum.pct} height={8} className="mt-4" label={t('wallet.saved', { pct: pctLabel(goalSum.pct) })} />
-            <div className="mt-2 flex justify-between gap-3 text-[13px] leading-[18px] text-muted-foreground">
-              <span className="num font-semibold text-foreground">{t('wallet.saved', { pct: pctLabel(goalSum.pct) })}</span>
-              <span className="num">{t('wallet.toGo', { amount: cash(Math.max(0, goalSum.target - goalSum.saved)) })}</span>
-            </div>
-          </>
-        ) : (
-          <>
-            <HeroMoney text={cash(poolTotal)} />
-            {splitSum > 0 && (
+          <div className="relative mt-auto pt-4">
+            {view === 'goals' ? (
               <>
-                <div
-                  className="mt-4 flex h-2 w-full gap-[3px] overflow-hidden rounded-full bg-track"
-                  role="img"
-                  aria-label={t('wallet.splitLabel', { parts: split.map((x) => `${t(`wallet.group.${x.gr}` as Key)} ${cash(x.sum)}`).join(', ') })}
-                >
-                  {split
-                    .filter((x) => x.sum > 0)
-                    .map((x) => (
-                      <span key={x.gr} className="h-full min-w-[4px] rounded-full" style={{ flexGrow: x.sum / splitSum, flexBasis: 0, background: GROUP_COLOR[x.gr] }} />
-                    ))}
-                </div>
-                <ul className="mt-3.5 grid grid-cols-2 gap-x-4 gap-y-3" aria-hidden="true">
-                  {split.map((x) => (
-                    <li key={x.gr} className="flex min-w-0 items-start gap-2">
-                      <span className="mt-[5px] h-2 w-2 shrink-0 rounded-full" style={{ background: GROUP_COLOR[x.gr] }} />
-                      <span className="min-w-0">
-                        <span className="block truncate text-[12px] leading-4 text-muted-foreground">{t(`wallet.group.${x.gr}` as Key)}</span>
-                        <span className="num block truncate text-[14px] leading-5 font-semibold">
-                          {cash(x.sum)} <span className="font-medium text-muted-foreground">· {share(x.sum)}</span>
-                        </span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                <span className="wallet-total-track block" role="img" aria-label={t('wallet.saved', { pct: pctLabel(goalSum.pct) })}>
+                  <span className="block h-full rounded-full bg-honey" style={{ width: `${Math.min(100, goalSum.pct)}%` }} />
+                </span>
+                <span className="wallet-total-soft mt-2.5 flex justify-between gap-3 text-[12px] leading-4">
+                  <span className="num">{t('wallet.saved', { pct: pctLabel(goalSum.pct) })}</span>
+                  <span className="num">{t('wallet.toGo', { amount: cash(Math.max(0, goalSum.target - goalSum.saved)) })}</span>
+                </span>
               </>
+            ) : (
+              splitSum > 0 && (
+                <>
+                  <span
+                    className="flex h-1.5 w-full gap-[3px]"
+                    role="img"
+                    aria-label={t('wallet.splitLabel', { parts: split.map((x) => `${t(`wallet.group.${x.gr}` as Key)} ${cash(x.sum)}`).join(', ') })}
+                  >
+                    {split
+                      .filter((x) => x.sum > 0)
+                      .map((x) => (
+                        <span key={x.gr} className="h-full min-w-[4px] rounded-full" style={{ flexGrow: x.sum / splitSum, flexBasis: 0, background: GROUP_COLOR[x.gr] }} />
+                      ))}
+                  </span>
+                  <ul className="wallet-total-soft mt-2.5 flex flex-wrap gap-x-3.5 gap-y-1 text-[12px] leading-4" aria-hidden="true">
+                    {split.map((x) => (
+                      <li key={x.gr} className="flex items-center gap-1.5">
+                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: GROUP_COLOR[x.gr] }} />
+                        <span className="num">
+                          {t(`wallet.group.${x.gr}` as Key)} {share(x.sum)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )
             )}
-          </>
-        )}
+          </div>
+        </section>
 
-        <button onClick={() => (tap('medium'), openSheet({ name: 'save' }))} className="press ink-pill mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full text-[15px]">
-          <Icon name="plus" size={18} stroke={2.2} />
-          {t('save.title')}
-        </button>
-      </section>
+        <div role="group" aria-label={t('wallet.quickActions')} className="grid grid-cols-4 gap-2">
+          <QuickAction honey icon="plus" label={t('save.title')} onClick={() => (tap('medium'), openSheet({ name: 'save' }))} />
+          <QuickAction icon="upload" label={t('common.withdraw')} disabled={tot.total <= 0} onClick={() => (tap(), openSheet({ name: 'save', kind: 'withdraw' }))} />
+          <QuickAction icon="chart" label={t('stats.title')} onClick={() => (tap(), push({ name: 'stats' }))} />
+          <QuickAction icon="hive" badge label={t('wallet.newPocket')} onClick={() => (tap(), openSheet(isFunds ? { name: 'fund' } : { name: 'goal' }))} />
+        </div>
+      </div>
 
-      {/* ══ the pockets: one grouped list (or the card deck) ══ */}
+      {/* ══ the pockets: a stacked card deck (goals as a list) ══ */}
       {(stack.length > 0 || view !== 'funds') && (
-        <section className="flex flex-col gap-3">
+        <section className="flex flex-col gap-2">
           <div className="flex min-h-11 items-center justify-between gap-3">
             <h2 className="section-title">
-              {listTitle} <span className="num font-semibold text-muted-foreground">{stack.length}</span>
+              {listTitle} <span className="num font-semibold text-muted-foreground">{view === 'goals' ? active.length : stack.length}</span>
             </h2>
-            {view !== 'goals' && stack.length > 1 && <ViewSwitch value={layout} onChange={setLayout} />}
+            {view !== 'goals' && stack.length > 1 && (
+              <button onClick={() => (tap(), setAllOpen(true))} className="press -mr-1 h-11 px-1 text-[14px] font-bold" aria-haspopup="dialog">
+                {t('common.seeAll')}
+              </button>
+            )}
           </div>
 
           {view === 'goals' ? (
@@ -210,32 +230,28 @@ export function Savings() {
               ))}
               {createGoalRow}
             </div>
-          ) : layout === 'grid' && stack.length > 1 ? (
+          ) : stack.length > 0 ? (
             <SwipeDeck
               items={stack}
               getKey={(x) => x.g.id}
               label={listTitle}
-              describe={(x) => `${pocketTitle(x.g)}, ${cash(x.st.saved)}`}
-              cardHeight={140}
-              peek={14}
+              describe={(x) => pocketLabel(x.g, cash(x.st.saved))}
+              cardHeight={164}
+              peek={12}
+              stackUp
+              shrink={0.07}
               dim={[1, 1]}
-              veil={[0.7, 0.84]}
+              dots
+              className="wallet-deck"
               index={deckIdx}
               onIndexChange={setDeckIdx}
-              onCounterClick={() => setAllOpen(true)}
-              counterLabel={t('deck.showAll')}
               renderCard={({ g, st }) => (
-                // cards behind the top one are inert, so only the top card's tap and menu respond
-                <DeckWalletCard data={cardData(g, st)} label={`${pocketTitle(g)}, ${g.name}, ${cash(st.saved)}`} masked={masked} onClick={() => openPocket(g)} onAdd={() => openSheet({ name: 'save', goalId: g.id })} onMenu={() => editPocket(g)} />
+                // cards behind the top one are inert, so only the top card's tap and buttons respond
+                <DeckWalletCard data={cardData(g, st)} label={pocketLabel(g, cash(st.saved))} masked={masked} onClick={() => openPocket(g)} onAdd={() => openSheet({ name: 'save', goalId: g.id })} onMenu={() => editPocket(g)} />
               )}
             />
           ) : (
-            <div className="list-card">
-              {stack.map(({ g, st }) => (
-                <PocketRow key={g.id} g={g} sub={share(st.saved)} amount={cash(st.saved)} onClick={() => openPocket(g)} chevron />
-              ))}
-              {!isFunds && createGoalRow}
-            </div>
+            <div className="list-card">{createGoalRow}</div>
           )}
         </section>
       )}
@@ -312,9 +328,9 @@ export function Savings() {
         </section>
       )}
 
-      {/* ── every account in the deck; picking one puts it on top (outside the sections, so it
+      {/* ── every pocket in the deck; picking one puts it on top (outside the sections, so it
           stacks above the deck) ── */}
-      <Sheet open={allOpen && layout === 'grid' && view !== 'goals'} onClose={() => setAllOpen(false)} title={listTitle}>
+      <Sheet open={allOpen && view !== 'goals'} onClose={() => setAllOpen(false)} title={listTitle}>
         <div className="list-card mb-4">
           {stack.map(({ g, st }, i) => (
             <PocketRow
@@ -336,36 +352,61 @@ export function Savings() {
   );
 }
 
-/** List or cards: a small two-state switch (a soft track, the chosen icon on a white thumb). */
-function ViewSwitch({ value, onChange }: { value: 'grid' | 'list'; onChange: (v: 'grid' | 'list') => void }) {
+/** The total on the charcoal card: 40/800 white, with the centavos (when shown) smaller and dimmed. */
+function TotalMoney({ text, className }: { text: string; className?: string }) {
+  const m = /^(.*?)(\.\d{2})$/.exec(text);
   return (
-    <div role="group" aria-label={t('wallet.viewAs')} className="flex h-11 items-center gap-2 rounded-full bg-accent p-1">
-      {(['list', 'grid'] as const).map((l) => (
-        <button
-          key={l}
-          onClick={() => {
-            tap();
-            onChange(l);
-          }}
-          aria-pressed={value === l}
-          aria-label={t(l === 'grid' ? 'wallet.grid' : 'wallet.listView')}
-          className={cx('press', value === l ? 'icon-btn' : 'icon-btn-ghost')}
-        >
-          <Icon name={l === 'grid' ? 'wallet' : 'list'} size={18} />
-        </button>
-      ))}
-    </div>
+    <span className={cx('num relative truncate text-[40px] leading-[48px] font-extrabold tracking-[-0.035em]', className)}>
+      {m ? m[1] : text}
+      {m && <span className="wallet-total-soft text-[24px]">{m[2]}</span>}
+    </span>
   );
 }
 
-/** A hero money figure, 40/800, with the centavos (when shown) smaller and dimmed. */
-function HeroMoney({ text }: { text: string }) {
-  const m = /^(.*?)(\.\d{2})$/.exec(text);
+/** "+₱3,200 this month" with an arrow: green when up, soft red when down, grey when flat or hidden. */
+function MonthChange({ net, masked }: { net: number; masked: boolean }) {
+  const flat = Math.abs(net) < 0.005;
+  const dir = masked || flat ? 'flat' : net > 0 ? 'up' : 'down';
+  const amount = masked ? MASK_SHORT : flat ? money(0) : money(net, { sign: true });
   return (
-    <span className="num truncate text-[40px] leading-[46px] font-extrabold tracking-[-0.04em]">
-      {m ? m[1] : text}
-      {m && <span className="text-[24px] text-muted-foreground">{m[2]}</span>}
+    <span className="wallet-month relative mt-0.5 flex items-center gap-1 text-[13px] leading-[18px] font-semibold" data-dir={dir}>
+      {dir !== 'flat' && <Icon name={dir === 'up' ? 'arrowUp' : 'arrowDown'} size={12} stroke={2.4} />}
+      <span className="num">{t('wallet.thisMonth', { amount })}</span>
     </span>
+  );
+}
+
+/** One quick action: a 52px disc (honey for the primary one) over a short label. */
+function QuickAction({ icon, label, onClick, honey, badge, disabled }: { icon: IconName; label: string; onClick: () => void; honey?: boolean; badge?: boolean; disabled?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} className={cx('wallet-qa press', honey && 'wallet-qa-honey')}>
+      <span className="wallet-qa-disc" aria-hidden="true">
+        <Icon name={icon} size={honey ? 22 : 20} stroke={honey ? 2.2 : undefined} />
+        {badge && <Icon name="plus" size={10} stroke={2.4} className="wallet-qa-badge" />}
+      </span>
+      <span className="max-w-full truncate">{label}</span>
+    </button>
+  );
+}
+
+/** The faint honeycomb on the total card: thin white comb lines and two honey cells, top right. */
+function HoneycombLines() {
+  return (
+    <svg className="wallet-comb" width="200" height="110" viewBox="0 0 200 110" aria-hidden="true">
+      <polygon points="154.3,-12 173.4,-1 173.4,21 154.3,32 135.2,21 135.2,-1" fill="#FFC42E" opacity=".28" />
+      <polygon points="135.3,21 154.3,32 154.3,54 135.3,65 116.2,54 116.2,32" fill="#FFC42E" opacity=".14" />
+      <g fill="none" stroke="#ffffff" strokeOpacity=".14" strokeWidth="1.2" strokeLinejoin="round">
+        <polygon points="40,-12 59.1,-1 59.1,21 40,32 20.9,21 20.9,-1" />
+        <polygon points="78.1,-12 97.2,-1 97.2,21 78.1,32 59,21 59,-1" />
+        <polygon points="116.2,-12 135.3,-1 135.3,21 116.2,32 97.1,21 97.1,-1" />
+        <polygon points="154.3,-12 173.4,-1 173.4,21 154.3,32 135.2,21 135.2,-1" />
+        <polygon points="59,21 78.1,32 78.1,54 59,65 40,54 40,32" />
+        <polygon points="97.2,21 116.2,32 116.2,54 97.2,65 78.1,54 78.1,32" />
+        <polygon points="135.3,21 154.3,32 154.3,54 135.3,65 116.2,54 116.2,32" />
+        <polygon points="116.2,54 135.3,65 135.3,87 116.2,98 97.1,87 97.1,65" />
+        <polygon points="154.3,54 173.4,65 173.4,87 154.3,98 135.2,87 135.2,65" />
+      </g>
+    </svg>
   );
 }
 

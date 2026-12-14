@@ -32,6 +32,15 @@ type Props<T> = {
   /** makes the "2 / 6" counter a button (for example to list every card) */
   onCounterClick?: () => void;
   counterLabel?: string;
+  /**
+   * opt-in: the cards behind peek out ABOVE the top card instead of below it (a stacked wallet),
+   * each one a little narrower
+   */
+  stackUp?: boolean;
+  /** how much narrower each card behind is (scale lost per step back); default 0.05 */
+  shrink?: number;
+  /** opt-in: position dots under the deck instead of the "2 / 6" counter (up to 8 cards) */
+  dots?: boolean;
   className?: string;
 };
 
@@ -51,13 +60,14 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * Swipe-to-back card deck: one card on top and up to two peeking out below it. Drag the top card
+ * Swipe-to-back card deck: one card on top and up to two peeking out below it (or above it, with
+ * `stackUp`). Drag the top card
  * left and it flies off and goes to the back while the next card moves forward; drag right and the
  * previous card is pulled back onto the top. The deck loops. A tap on the top card opens it; the
  * buttons inside a card keep working. No library: pointer events, CSS transforms and
  * requestAnimationFrame.
  */
-export function SwipeDeck<T>({ items, getKey, renderCard, label, describe, onOpen, cardHeight, peek, dim = [0.92, 0.84], veil, index, onIndexChange, onCounterClick, counterLabel, className }: Props<T>) {
+export function SwipeDeck<T>({ items, getKey, renderCard, label, describe, onOpen, cardHeight, peek, dim = [0.92, 0.84], veil, index, onIndexChange, onCounterClick, counterLabel, stackUp = false, shrink = 0.05, dots = false, className }: Props<T>) {
   const n = items.length;
   const [own, setOwn] = useState(0);
   const idx = n ? mod(index ?? own, n) : 0;
@@ -124,8 +134,8 @@ export function SwipeDeck<T>({ items, getKey, renderCard, label, describe, onOpe
 
   const write = (el: HTMLElement, p: Pose, trans: string) => {
     const d = Math.min(Math.max(p.pos, 0), 2);
-    const y = d * peek;
-    const s = 1 - 0.05 * d;
+    const y = (stackUp ? -d : d) * peek;
+    const s = 1 - shrink * d;
     const b = d <= 1 ? 1 + (dim[0] - 1) * d : dim[0] + (dim[1] - dim[0]) * (d - 1);
     const o = p.pos <= 2 ? 1 : Math.max(0, 1 - (p.pos - 2));
     el.style.transition = trans;
@@ -383,7 +393,10 @@ export function SwipeDeck<T>({ items, getKey, renderCard, label, describe, onOpe
   if (!n) return null;
 
   const stageH = n < 2 ? cardHeight : cardHeight + behind * peek + 8;
-  const style = { '--deck-h': `${cardHeight}px` } as CSSProperties;
+  // stacked upwards, the top card sits below the cards that peek out over it
+  const topOff = stackUp && n > 1 ? behind * peek : 0;
+  const style = { '--deck-h': `${cardHeight}px`, '--deck-top': `${topOff}px` } as CSSProperties;
+  const showDots = dots && n <= 8;
   const count = `${idx + 1} / ${n}`;
 
   return (
@@ -393,7 +406,7 @@ export function SwipeDeck<T>({ items, getKey, renderCard, label, describe, onOpe
       aria-roledescription="carousel"
       aria-label={label}
       tabIndex={-1}
-      className={`swipe-deck ${className ?? ''}`}
+      className={`swipe-deck ${stackUp ? 'deck-up' : ''} ${className ?? ''}`}
       style={style}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -435,8 +448,14 @@ export function SwipeDeck<T>({ items, getKey, renderCard, label, describe, onOpe
           <button type="button" className="deck-skip deck-skip-next" onClick={next} aria-label={t('deck.next')}>
             <Icon name="right" size={18} />
           </button>
-          <div className="deck-foot">
-            {onCounterClick ? (
+          <div className={showDots ? 'deck-foot deck-foot-dots' : 'deck-foot'}>
+            {showDots ? (
+              <span className="deck-dots" aria-hidden="true">
+                {items.map((item, i) => (
+                  <span key={getKey(item)} className="deck-dot" data-on={i === idx ? '' : undefined} />
+                ))}
+              </span>
+            ) : onCounterClick ? (
               <button type="button" className="deck-count" onClick={() => (tap(), onCounterClick())} aria-label={`${counterLabel ?? label}, ${t('deck.position', { i: idx + 1, n })}`} aria-haspopup="dialog">
                 {count}
                 <Icon name="down" size={12} stroke={2.4} />

@@ -1,8 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useUI, celebrate as setCelebrate } from '../lib/ui';
 import { Button, cx } from './ui';
 import { money } from '../lib/format';
-import { coinSound, fanfare } from '../lib/fx';
+import { playSound } from '../lib/fx';
 import { haptic } from '../lib/native';
 import { getState } from '../lib/store';
 import { isFund, streakInfo } from '../lib/calc';
@@ -14,6 +14,13 @@ import { EmojiIcon, EmojiText } from './EmojiIcon';
 /** Toasts: white rounded cards with a hairline border on a soft shadow. */
 export function Toasts() {
   const { toasts } = useUI();
+  // a blocked action or failed check shows a danger toast: give it the soft "can't do that" knock once
+  const heard = useRef(new Set<string>());
+  useEffect(() => {
+    const fresh = toasts.filter((x) => x.tone === 'danger' && !heard.current.has(x.id));
+    fresh.forEach((x) => heard.current.add(x.id));
+    if (fresh.length) playSound('error', getState().settings.sound);
+  }, [toasts]);
   return (
     <div className="pointer-events-none fixed inset-x-0 top-0 z-[80] flex flex-col items-center gap-2 px-4 pt-safe">
       {toasts.map((t) => (
@@ -77,9 +84,10 @@ export function CelebrationOverlay() {
     const s = getState().settings;
     const big = celebrate.completed || !!celebrate.milestone;
     if (celebrate.kind === 'deposit') {
-      coinSound(s.sound);
-      if (big) fanfare(s.sound);
-    }
+      playSound('saved', s.sound);
+      // a milestone or finished goal adds the marimba rise as the save chimes fade
+      if (big) playSound('milestone', s.sound, 0.4);
+    } else playSound('withdraw', s.sound);
     void haptic(big ? 'success' : 'medium', s.haptics);
     const t2 = setTimeout(() => setCelebrate(null), big ? 4200 : 3000);
     return () => clearTimeout(t2);

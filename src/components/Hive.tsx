@@ -108,44 +108,59 @@ export function HiveCardBackdrop() {
 
 export type CellState = 'saved' | 'today' | 'savedToday' | 'missed';
 
+// Streak cell colours that change with the theme, as CSS variables on the cell (literal class
+// strings so Tailwind generates them). Saved cells are honey in every theme; today's open cell is
+// wax with a dashed ink wall in light, a honey dashed wall in dark; missed cells are quiet grey.
+const CELL_LIGHT =
+  '[--hc-today-fill:#FFF4D1] [--hc-today-line:#2B1A0E] [--hc-today-depth:#E3C27A] [--hc-today-ink:#111113] [--hc-miss-fill:#f2f2f4] [--hc-miss-line:#b9b9c0] [--hc-miss-depth:#dcdce0] [--hc-miss-ink:#5f5f67] [--hc-ring:#111113]';
+const CELL_DARK =
+  '[--hc-today-fill:rgb(255_196_46/0.12)] [--hc-today-line:#FFC42E] [--hc-today-depth:rgb(255_196_46/0.4)] [--hc-today-ink:#FFD36B] [--hc-miss-fill:rgb(255_255_255/0.06)] [--hc-miss-line:rgb(255_255_255/0.22)] [--hc-miss-depth:rgb(255_255_255/0.1)] [--hc-miss-ink:rgb(255_255_255/0.55)] [--hc-ring:#ffffff]';
+const CELL_AUTO_DARK =
+  'dark:[--hc-today-fill:rgb(255_196_46/0.12)] dark:[--hc-today-line:#FFC42E] dark:[--hc-today-depth:rgb(255_196_46/0.4)] dark:[--hc-today-ink:#FFD36B] dark:[--hc-miss-fill:rgb(255_255_255/0.06)] dark:[--hc-miss-line:rgb(255_255_255/0.22)] dark:[--hc-miss-depth:rgb(255_255_255/0.1)] dark:[--hc-miss-ink:rgb(255_255_255/0.55)] dark:[--hc-ring:#ffffff]';
+
+const CELL_HEX = '22,2 41,13 41,37 22,48 3,37 3,13';
+const CELL_DEPTH = '22,12 33.3,18.5 33.3,31.5 22,38 10.7,31.5 10.7,18.5'; // the inner line that gives the cell depth
+const CELL_RING = '22,-1.9 44.2,11 44.2,39 22,51.9 -0.2,39 -0.2,11'; // today's ring, just outside the wall
+
 /**
- * One streak cell: a pointy-top hexagon (an SVG polygon, so outlines follow the shape) with the
- * weekday letter inside, or a plus on today's empty cell. `width` sets the size (38 by default;
- * the height follows the hexagon). `tone="dark"` is for the dark hero: missed cells are faint white
- * outlines and today's ring is white.
+ * One streak cell: a pointy-top hexagon (an SVG polygon, so outlines follow the shape) with an
+ * outlined wall, an inner depth line and the weekday letter inside, or a plus on today's empty
+ * cell. Saved cells are honey with a warm ink wall and a light top edge; today's saved cell also
+ * gets a ring. `width` sets the size (38 by default; the height follows the hexagon).
+ * `tone="dark"` is for a dark hero in either theme; otherwise the cell follows the app theme.
  */
 export function HiveCell({ state, letter, width = 38, tone = 'light' }: { state: CellState; letter: string; width?: number; tone?: 'light' | 'dark' }) {
   const id = 'hc' + useId().replace(/[^a-zA-Z0-9]/g, '');
   const filled = state === 'saved' || state === 'savedToday';
-  const dark = tone === 'dark';
-  const ring = dark ? '#ffffff' : 'var(--foreground)';
-  // saved cells are lit honey with a soft top highlight; missed cells are a quiet honey-tint comb;
-  // today's open cell is a dashed honey outline with a plus
-  const fill = filled ? `url(#${id})` : state === 'missed' ? (dark ? 'rgb(255 255 255 / 0.08)' : 'var(--muted)') : 'transparent';
-  const stroke = state === 'savedToday' ? ring : filled ? 'var(--honey-deep)' : state === 'today' ? 'var(--honey)' : dark ? 'rgb(255 255 255 / 0.16)' : 'var(--input)';
+  const key = state === 'today' ? 'today' : 'miss';
+  const fill = filled ? `url(#${id})` : `var(--hc-${key}-fill)`;
+  const stroke = filled ? '#2B1A0E' : `var(--hc-${key}-line)`;
+  const depth = filled ? '#E8900E' : `var(--hc-${key}-depth)`;
+  const ink = filled ? '#111113' : `var(--hc-${key}-ink)`;
   const h = Math.round((width * 50) / 44);
   const small = width < 30;
-  const ink = filled ? '#111113' : state === 'missed' ? (dark ? 'rgb(255 255 255 / 0.5)' : 'var(--faint)') : dark ? '#ffffff' : 'var(--honey-ink)';
   return (
-    <span className="relative grid place-items-center" style={{ width, height: h }}>
+    <span className={`relative grid place-items-center ${tone === 'dark' ? CELL_DARK : `${CELL_LIGHT} ${CELL_AUTO_DARK}`}`} style={{ width, height: h }}>
       <svg width={width} height={h} viewBox="0 0 44 50" aria-hidden="true" className={'hive-cell absolute inset-0 overflow-visible' + (filled ? ' glow-mark' : '')}>
         {filled && (
           <defs>
             <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="var(--honey-hi)" />
-              <stop offset="1" stopColor="var(--honey)" />
+              <stop offset="0" stopColor="#FFD766" />
+              <stop offset="1" stopColor="#F5A51B" />
             </linearGradient>
           </defs>
         )}
+        {state === 'savedToday' && <polygon points={CELL_RING} fill="none" stroke="var(--hc-ring)" strokeWidth="1.8" strokeLinejoin="round" />}
         <polygon
-          points="22,2 41,13 41,37 22,48 3,37 3,13"
+          points={CELL_HEX}
           fill={fill}
           stroke={stroke}
-          strokeWidth={state === 'missed' ? 1.4 : small ? 2.6 : 2.3}
+          strokeWidth={filled ? 2.4 : state === 'today' ? 2.2 : 1.6}
           strokeLinejoin="round"
-          strokeDasharray={state === 'today' ? (small ? '4.5 4' : '4 4') : undefined}
+          strokeDasharray={state === 'today' ? '4 3.4' : undefined}
         />
-        {filled && <polyline points="8,15.5 22,7.5 36,15.5" fill="none" stroke="#ffffff" strokeOpacity="0.55" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />}
+        <polygon points={CELL_DEPTH} fill="none" stroke={depth} strokeWidth="1.2" strokeLinejoin="round" />
+        {filled && <polyline points="9,15.5 22,8 35,15.5" fill="none" stroke="#ffffff" strokeOpacity="0.7" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />}
       </svg>
       <span aria-hidden="true" className={`relative leading-none ${small ? 'text-[10px] font-bold' : 'text-[12px] font-bold'}`} style={{ color: ink }}>
         {state === 'today' ? '+' : letter}

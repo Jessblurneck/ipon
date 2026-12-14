@@ -1,7 +1,12 @@
 /**
- * Hachi — IPON's offline coach.
- * A small, explainable intent engine: no internet, no account, nothing leaves the device.
- * It reads the user's own goals and transactions to answer questions and log savings.
+ * Hachi — IPON's offline assistant.
+ * A small, explainable intent engine: no internet, no account, no model, nothing leaves the device.
+ * It reads the user's own goals and transactions to answer questions and log savings, and it also
+ * gives everyday help it can honestly give offline (meal budgets, plain-word money ideas, a short
+ * thank-you note, study and habit tips). It is careful by design: it never promises returns, points
+ * to licensed professionals for tax, legal, medical and investing questions, refuses harmful
+ * requests, never asks for secrets, and answers crisis messages with care and a real place to call.
+ * When it does not know, it says so instead of guessing.
  * Understands English, Filipino and Taglish; answers in the app language.
  */
 import type { AppState, Goal, LogAction, TxType } from './types';
@@ -9,12 +14,14 @@ import { activeGoals, goalStats, missionGoals, overallPace, planFor, rankGoals, 
 import { addDays, fmtDate, humanDays, monthName } from './dates';
 import { money, pctLabel } from './format';
 import { levelOf } from './achievements';
-import { t, tn, type Key } from './i18n';
+import { getLang, t, tn, type Key } from './i18n';
 
 export interface CoachReply {
   text: string;
   action?: LogAction;
   chips?: string[];
+  /** which sound greets the reply: the soft chime (default), the "can't do that" knock, or none */
+  sound?: 'reply' | 'error' | 'none';
 }
 
 const NUM_WORDS: Record<string, number> = {
@@ -95,13 +102,79 @@ export function parseLog(text: string, goals: Goal[], lenient = false): { kind: 
 const TIP_KEYS: Key[] = ['tip.1', 'tip.2', 'tip.3', 'tip.4', 'tip.5', 'tip.6', 'tip.7', 'tip.8', 'tip.9'];
 const tip = () => t(TIP_KEYS[Math.floor(Math.random() * TIP_KEYS.length)], { coin: money(20), lunch: money(180), round: money(200) });
 
-const greetRe = /^(hi|hello|hey|yo|kumusta|musta|kamusta|good (morning|afternoon|evening)|magandang)/i;
+// \b keeps words like "hindi" or "heyday" from reading as a hello
+const greetRe = /^(hi|hello|hey|yo|kumusta|musta|kamusta|good (morning|afternoon|evening)|magandang)\b/i;
+/** words that can follow a hello without asking anything ("hi po", "magandang umaga, Hachi") */
+const GREET_FILLER = new Set(['po', 'ka', 'there', 'hachi', 'again', 'ulit', 'din', 'naman', 'umaga', 'hapon', 'gabi', 'tanghali', 'day', 'araw', 'everyone']);
 
-/** Starter questions, written so the parser above understands them in either language. */
+// ── safety first: these are checked before anything else ──
+/** self-harm or wanting to die: answer with care and a real place to call */
+const CRISIS_RE =
+  /suicid|kill (my ?self|me)|end (my life|it all)|want(ed)? to die|wanna die|don'?t want to (live|be alive)|no reason to live|self[- ]?harm|hurt(ing)? myself|cut(ting)? myself|magpakamatay|magpapakamatay|mamatay na lang|gusto ko nang mamatay|ayoko nang mabuhay|ayaw ko nang mabuhay|saktan ang sarili|sasaktan ko ang sarili/;
+/** a medical or safety emergency happening now (never plain "emergency", which is the emergency fund) */
+const URGENT_RE =
+  /can'?t breathe|cannot breathe|hindi (ako )?makahinga|chest pain|sakit sa dibdib|heart attack|atake sa puso|\bstroke\b(?! of\b)|seizure|nangingisay|unconscious|walang malay|overdos|bleeding (a lot|badly|heavily)|severe bleeding|dinudugo|ambulan|call 911|being (followed|attacked|abused)|someone is (hurting|hitting|following) me|sinasaktan ako|binubugbog|domestic violence|house is on fire|may sunog|nasusunog/;
+/** PINs, passwords, one-time codes and card details: never wanted, never asked for */
+const SECRET_RE = /\b(pin|mpin|pin code|passwords?|passcode|otp|one[- ]time (code|pin|password)|cvv|cvc|card number|card details|security code|verification code|login code)\b/;
+/** requests that could hurt someone or break the law */
+const HARM_RE =
+  /\b(hack|i-?hack|mag-?hack|hacking)\b.*\b(account|phone|wi-?fi|gcash|maya|facebook|fb|email|bank|instagram|ig|password)\b|break into|spy on|\bstalk|track (my )?(ex|girlfriend|boyfriend|wife|husband|partner)\b|someone(?: else)?'?s (account|phone|gcash|password)|(pasukin|buksan) ang account ng iba|\bsteal (from|money|a |someone)|how (to|do i|can i) steal|magnakaw|nakawin|(how (to|do i|can i)|paano) (mag-?)?phish|(make|create|send|set up|gumawa ng) (an? )?phishing|(make|print|gumawa ng) counterfeit|pekeng (pera|resibo|id)|fake (receipts?|ids?|money|bills|documents?)|(how|paano) (to |do i |can i |mag-?)?scam|mang-?scam|manloko ng|lokohin ang|launder|\bbomb\b|explosive|pampasabog|poison (someone|him|her|my)|lasunin/;
+/** an explicit ask to do the harm itself: this always gets the refusal, whatever else the message says */
+const ASK_HARM_RE =
+  /\b(how (to|do i|can i|could i|do you)|help me|teach me|show me|i want to|i wanna|i'?m going to|gusto kong|tulungan mo akong|paano)\s+(ko\s+|ba\s+|mag-?|i-?)?(hack|steal|scam|phish|spy|stalk|launder|counterfeit|magnakaw|nakawin|manloko|mang-?scam|lokohin)/;
+/** someone who was hacked, robbed, tricked or sent money to the wrong place: help them, never refuse them */
+const VICTIM_RE =
+  /\b(someone|somebody|they|he|she|scammers?|hackers?)\b.*\b(tried to (hack|steal|scam|phish|trick|get into|access|log ?in|take)|hacked|stole|scammed|phished|got into (my|our)|accessed (my|our)|logged in(to)? (my|our)|took (my|our) (money|pera|wallet|phone|card|savings|account|gcash|maya))\b|\b(i|we|my|our)\b.*\b(was|were|got|is|are|have been|has been|had been|been)\s+(hacked|stolen|scammed|robbed|phished|tricked|compromised|taken)\b|stolen from me|stole (from )?(me|us)\b|scammed (me|us)\b|hacked (me|us|my|our)\b|by mistake|wrong (account|number|person|recipient)|nagkamali|maling (account|numero|number|tao)|hindi sinasadya|\bna-?(hack|scam|phish|budol)|nanakawan|ninakaw|ninakawan|naloko|nadaya|niloko|nabudol|(nakatanggap|natanggap|received|got) (ako )?(ng |a |some )?(fake|pekeng)|\b(report|i-?report|isumbong|magsumbong)\b.*\b(scam\w*|fraud|hack\w*|stole|stolen|theft|thief|nakaw\w*|budol|phish\w*)|\b(scam\w*|fraud|hack\w*|stole|stolen|theft|nakaw\w*|budol|phish\w*)\b.*\b(report|i-?report|isumbong|magsumbong)\b/;
+/** careful wording ("how do I avoid phishing", "how to spot fake money"): with a harm word, it is someone protecting themselves */
+const DEFEND_RE =
+  /\b(avoid|spot|protect|prevent|detect|recogni[sz]e|identify|tell if|know if|check if|safe from|stay safe|report|iwasan|maiwasan|umiwas|makaiwas|protektahan|ingatan|malaman kung|makilala)\b/;
+
+// ── topics where Hachi gives general information only and points to a professional ──
+const TAX_RE = /\b(tax|taxes|buwis|bir|itr|income tax|tax return|vat|withholding|1701a?|2316)\b/;
+// "sue" only as a verb ("can I sue", "sue my landlord"), never the name in "Sue's birthday";
+// a landlord only when there is a dispute, not "my landlord raised rent, how do I budget"
+const LEGAL_RE =
+  /\b(lawyer|attorney|abogado|abugado|suing|idemanda|demanda|lawsuit|legal|contract|kontrata|eviction|palalayasin|small claims)\b|\b(to|can i|could i|should i|will|i'?ll|gonna) sue\b|\bsue (him|her|them|my|the|someone|somebody|a|an|you|me|for|over)\b|\blandlord\b.*\b(evict\w*|kick\w*|won'?t|refus\w*|deposit|threat\w*|lock\w*|harass\w*)\b/;
+/** everyday phrases that only look medical: removed before MEDICAL_RE reads the message */
+const NOT_MEDICAL_RE =
+  /\bsick (of|and tired)\b|\b(it'?s|is|such|what) a pain\b|\ba pain (to|in the)\b|\b(for|para sa|pambili ng|pang-?|budget for|fund for|save for)\s*(my |our |the |ng )?(medicines?|medications?|meds|gamot)\b|\b(medicines?|gamot) (fund|budget|money|pondo|ipon)\b/g;
+const MEDICAL_RE =
+  /\b(sick|fever|lagnat|symptoms?|sintomas|medicine|medication|gamot|doctor|doktor|pain|masakit|sumasakit|headache|sakit ng ulo|cough|ubo|sipon|flu|trangkaso|diarrh?ea|nagtatae|vomit\w*|nagsusuka|pregnant|buntis|rash|dosage|allerg\w*)\b/;
+const DOUBLE_RE = /double (my|your|ang|ko)|dodoble|doblehin|doble ang|sure (double|profit|win|kita)|siguradong (doble|kita)|guaranteed (return|profit|income|interest)|garantisadong kita|get rich|yumaman agad/;
+const SCAM_RE = /\bscam\b|\blegit\b|ponzi|pyramid|too good to be true|modus|investment (offer|scheme)|\balok\b/;
+const INVEST_RE = /crypto|bitcoin|\bbtc\b|ethereum|\binvest\w*|\bstocks?\b|\bshares\b|forex|\btrading\b|mutual funds?|\buitf\b|\bmp2\b|passive income|\breturns? on\b|rate of return/;
+const RISK_RE = /\brisk\w*|panganib/;
+
+// ── small talk and everyday help Hachi can honestly give offline ──
+const ABOUT_RE =
+  /are you (an? )?(ai|bot|robot|human|real|person|chatgpt)|who are you|what are you|sino ka|ano ka ba|tao ka ba|ai ka ba|your name|pangalan mo|are you online|is this (private|safe)|ligtas ba (ito|ang|dito)|do you (save|store|send|share) my/;
+const HOW_ARE_YOU_RE = /how are you|how r u|how('s| is) it going|kumusta ka|kamusta ka|musta ka/;
+const CAN_DO_RE = /what can you|what do you do|how can you help|ano(ng)? (ang )?kaya mo|kaya mong gawin|paano ka makakatulong/;
+const JOKE_RE = /\b(joke|jokes|biro|patawa|make me laugh|corny)\b/;
+const FEEL_RE = /\b(stressed|stress|anxious|anxiety|worried|nag-?aalala|malungkot|sad|lonely|nalulungkot|overwhelmed|burned out|burnout|frustrated|hopeless|helpless|fed up|sick of|sick and tired)\b|pagod na pagod|pagod na ako|walang pag-?asa|\bayoko na\b|suko na ako/;
+const LIVE_RE = /\b(weather|forecast|news|balita|exchange rate|dollar rate|palitan ng (dolyar|pera)|stock price|price of|presyo ng|current price|score|who won|sino nanalo|traffic)\b|lagay ng panahon/;
+const TIME_RE = /what time is it|anong oras na|what('s| is) the (date|time)|what day is (it|today)|anong araw ngayon|anong petsa/;
+const MEALS_RE =
+  /\b(meals?|ulam|grocer\w*|pagkain|food|palengke|lutuin)\b.*\b(plan\w*|budget|week|linggo|day|araw|cheap|mura|tipid)\b|\b(plan\w*|budget|tipid)\b.*\b(meals?|ulam|grocer\w*|pagkain|food)\b/;
+const NOTE_RE = /thank[- ]?you (note|message|card|letter)|\b(write|draft|gawan|gumawa|sumulat|isulat)\b.*\b(thank|salamat|pasasalamat)|liham ng pasasalamat/;
+const INFLATION_RE = /inflation|implasyon|pagtaas ng (mga )?presyo|tumataas ang (mga )?presyo/;
+const INTEREST_RE = /(what is|what's|explain|how does|how do|ano ang|paano gumagana|ipaliwanag).*\b(interest|interes|tubo)\b|compound interest|simple interest|\bcompounding\b/;
+const BUDGET_RE = /50\/30\/20|\bbudget\b.*\b(salary|sweldo|suweldo|sahod|pay|income|allowance|baon|kita)\b|(how (do|should|can) i|help me|paano (ako )?mag-?) ?budget|badyet|pagba-?budget/;
+const DEBT_RE = /\b(utang|debts?|loans?|credit cards?|pautang|5-6|five-six|lending apps?|online lending|borrow\w*|mangutang|umutang|sangla|pawn\w*)\b/;
+const STUDY_RE = /\b(study|studying|exams?|quiz|board exam|mag-?aral|nag-?aaral|pag-?aaral|pagsusulit|reviewer)\b/;
+const HABIT_RE = /\b(habits?|ugali|gawi|procrastinat\w*|discipline|disiplina|routine)\b/;
+const NUM = '(-?\\d[\\d,]*(?:\\.\\d+)?)';
+const MATH_RE = new RegExp(`^(?:what(?:'s| is)|compute|calculate|magkano ang|ilan ang|ano ang)?\\s*₱?\\s*${NUM}\\s*([+\\-*/x×÷])\\s*₱?\\s*${NUM}\\s*=?\\s*\\??\\s*$`);
+const PERCENT_RE = new RegExp(`${NUM}\\s*(?:%|percent|porsiyento|porsyento)\\s*(?:of|ng)\\s*(₱|php\\s?)?\\s*${NUM}`);
+
+/** Starter questions, mixing money and everyday help, written so the parser understands them in either language. */
 export function starters(goals: Goal[]): string[] {
-  const g = goals[0]?.name ?? 'laptop';
-  return [t('chip.daily'), t('chip.reach', { amount: money(50000) }), t('chip.prioritize'), t('chip.month'), t('chip.log', { amount: 200, goal: g }), t('chip.tip')];
+  const log = goals[0] ? [t('chip.log', { amount: 200, goal: goals[0].name })] : [];
+  return [t('chip.daily'), t('chip.meals', { amount: money(1500) }), t('chip.inflation'), t('chip.prioritize'), t('chip.thankYou'), ...log, t('chip.tax'), t('chip.whatCan')];
 }
+
+const num = (s: string) => parseFloat(s.replace(/,/g, ''));
+const plain = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 
 export function reply(input: string, s: AppState, now = new Date()): CoachReply {
   const text = input.trim();
@@ -113,30 +186,37 @@ export function reply(input: string, s: AppState, now = new Date()): CoachReply 
 
   if (!text) return help();
 
-  if (greetRe.test(lower)) {
-    return {
-      text: [
-        t('coach.hi', { name: first, total: money(tot.total) }),
-        st.current ? t('coach.hiStreak', { n: st.current }) : '',
-        st.savedToday ? t('coach.hiLogged') : t('coach.hiNotYet'),
-      ].filter(Boolean).join(' '),
-      chips: [t('chip.daily'), t('chip.prioritize'), t('chip.month')],
-    };
-  }
+  // ── safety: crisis, emergencies, secrets and harmful requests come before everything ──
+  if (CRISIS_RE.test(lower)) return { text: t('coach.crisis'), sound: 'none' };
+  if (URGENT_RE.test(lower)) return { text: t('coach.emergency'), sound: 'none' };
+  if (SECRET_RE.test(lower)) return { text: t('coach.secret') };
+  // a victim or a careful user gets safe next steps; only a real ask to hack, steal or scam is refused
+  const asksHarm = ASK_HARM_RE.test(lower);
+  const harmful = HARM_RE.test(lower);
+  const threat = harmful || /phish|hack|counterfeit|fraud|budol|scammed|scammers?\b|identity theft|fake (money|bills|pera)|pekeng pera/.test(lower);
+  if (!asksHarm && (VICTIM_RE.test(lower) || (threat && DEFEND_RE.test(lower)))) return { text: t('coach.protect'), chips: [t('chip.scam')] };
+  if (harmful || asksHarm) return { text: t('coach.harm'), sound: 'error' };
 
-  if (/\b(thanks|thank you|salamat|ty)\b/i.test(lower)) return { text: t('coach.thanks') };
+  const greeting = greetRe.test(lower);
+  // a bare "hi" or "kumusta ka?" gets the savings hello; "hi, explain inflation" goes on to its real question
+  const afterGreeting = lower
+    .replace(greetRe, ' ')
+    .replace(/[^a-z0-9ñ\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w && !GREET_FILLER.has(w));
+  if (greeting && (!afterGreeting.length || HOW_ARE_YOU_RE.test(lower))) return hello();
 
   // ── log a deposit / withdrawal ─────────────────────────
   const log = parseLog(text, goals);
   if (log) {
-    if (!goals.length) return { text: t('coach.needGoal') };
+    if (!goals.length) return { text: t('coach.needGoal'), sound: 'error' };
     if (!log.goal)
       return {
         text: t(log.kind === 'deposit' ? 'coach.whichIn' : 'coach.whichOut', { amount: money(log.amount) }),
         chips: goals.slice(0, 4).map((g) => t(log.kind === 'deposit' ? 'chip.log' : 'chip.logOut', { amount: log.amount, goal: g.name })),
       };
     const gs = goalStats(log.goal, s.txs, now);
-    if (log.kind === 'withdraw' && gs.saved <= 0) return { text: t('coach.empty', { goal: `${log.goal.emoji} **${log.goal.name}**` }) };
+    if (log.kind === 'withdraw' && gs.saved <= 0) return { text: t('coach.empty', { goal: `${log.goal.emoji} **${log.goal.name}**` }), sound: 'error' };
     return {
       text:
         log.kind === 'deposit'
@@ -144,6 +224,66 @@ export function reply(input: string, s: AppState, now = new Date()): CoachReply 
           : t('coach.confirmOut', { amount: money(Math.min(log.amount, gs.saved)), goal: `${log.goal.emoji} **${log.goal.name}**` }),
       action: { kind: log.kind, amount: log.amount, goalId: log.goal.id },
     };
+  }
+
+  // a question naming one of the user's own goals (say, a goal called "Tuition", "Utang" or "MP2") is
+  // about that goal, so the general topics below step aside and the savings answers handle it
+  const namesGoal = goals.some((g) => g.name.trim().length >= 3 && lower.includes(g.name.trim().toLowerCase()));
+
+  // ── money offers and investing: never promise a return ──
+  if (DOUBLE_RE.test(lower)) return { text: t('coach.double'), chips: [t('chip.risk'), t('chip.ef')] };
+  if (SCAM_RE.test(lower)) return { text: t('coach.scam'), chips: [t('chip.risk')] };
+  // tax comes before investing, so "how do I file my tax return" gets the tax answer
+  if (!namesGoal && TAX_RE.test(lower)) return { text: t('coach.tax') };
+  if (!namesGoal && INVEST_RE.test(lower)) return { text: t('coach.invest'), chips: [t('chip.risk'), t('chip.ef')] };
+
+  if (!namesGoal) {
+    // ── general information only, with a pointer to a licensed professional ──
+    if (LEGAL_RE.test(lower)) return { text: t('coach.legal') };
+    if (MEDICAL_RE.test(lower.replace(NOT_MEDICAL_RE, ' '))) return { text: t('coach.medical') };
+    if (RISK_RE.test(lower)) return { text: t('coach.risk'), chips: [t('chip.ef'), t('chip.scam')] };
+    if (DEBT_RE.test(lower)) return { text: t('coach.debt'), chips: [t('chip.interest'), t('chip.budget')] };
+
+    // ── about Hachi and small talk ──
+    if (ABOUT_RE.test(lower)) return { text: t('coach.about'), chips: [t('chip.whatCan')] };
+    if (CAN_DO_RE.test(lower)) return help();
+    if (HOW_ARE_YOU_RE.test(lower)) return hello();
+    if (JOKE_RE.test(lower)) return { text: t(Math.random() < 0.5 ? 'coach.joke1' : 'coach.joke2'), chips: [t('chip.tip')] };
+    if (FEEL_RE.test(lower)) return { text: t('coach.feelings'), chips: [t('chip.month'), t('chip.budget')] };
+    if (TIME_RE.test(lower)) {
+      const time = now.toLocaleTimeString(getLang() === 'fil' ? 'fil-PH' : 'en-PH', { hour: 'numeric', minute: '2-digit' });
+      return { text: t('coach.time', { time, date: fmtDate(now, true) }) };
+    }
+    if (LIVE_RE.test(lower)) return { text: t('coach.live'), chips: [t('chip.inflation'), t('chip.month')] };
+
+    // ── everyday help ──
+    if (MEALS_RE.test(lower)) return meals();
+    if (NOTE_RE.test(lower)) return { text: t('coach.thankNote') };
+    if (INFLATION_RE.test(lower)) return { text: t('coach.inflation', { a: money(100), b: money(104) }), chips: [t('chip.interest'), t('chip.risk')] };
+    if (INTEREST_RE.test(lower))
+      return { text: t('coach.interest', { base: money(10000), simple: money(500), simpleTotal: money(15000), compound: money(Math.round(10000 * 1.05 ** 10)) }), chips: [t('chip.inflation')] };
+    if (BUDGET_RE.test(lower)) return budget();
+    if (STUDY_RE.test(lower)) return { text: t('coach.study'), chips: [t('chip.habit')] };
+    if (HABIT_RE.test(lower)) return { text: t('coach.habit', { coin: money(20) }), chips: [t('chip.daily')] };
+
+    // ── quick sums: "15% of 2,000", "1500 / 7" ──
+    const pm = lower.match(PERCENT_RE);
+    if (pm) {
+      const pct = num(pm[1]);
+      const base = num(pm[3]);
+      const fmt = pm[2] || /₱|peso|php/.test(lower) ? (n: number) => money(n, { cents: !Number.isInteger(n) }) : plain;
+      return { text: t('coach.percent', { pct: plain(pct), base: fmt(base), result: fmt(Math.round(base * pct) / 100) }) };
+    }
+    const mm = lower.match(MATH_RE);
+    if (mm) {
+      const a = num(mm[1]);
+      const b = num(mm[3]);
+      const op = mm[2];
+      if ((op === '/' || op === '÷') && b === 0) return { text: t('coach.divZero'), sound: 'error' };
+      const r = op === '+' ? a + b : op === '-' ? a - b : op === '/' || op === '÷' ? a / b : a * b;
+      const sym = op === 'x' || op === '*' ? '×' : op === '/' ? '÷' : op;
+      return { text: t('coach.math', { expr: `${plain(a)} ${sym} ${plain(b)}`, result: plain(Math.round(r * 100) / 100) }) };
+    }
   }
 
   // ── "can I reach ₱50,000 in six months?" ───────────────
@@ -262,12 +402,47 @@ export function reply(input: string, s: AppState, now = new Date()): CoachReply 
   const g = matchGoal(text, goals);
   if (g) return goalEta(g, s, now);
 
+  if (/\b(thanks|thank you|salamat|ty)\b/i.test(lower)) return { text: t('coach.thanks') };
   if (/help|what can you|ano kaya mo|anong kaya mo|tulong/i.test(lower)) return help();
+  if (greeting) return hello();
 
+  // honest fallback: say it plainly, do not guess, and offer what Hachi can do instead
   return {
     text: t('coach.unknown'),
-    chips: [t('chip.reach', { amount: money(50000) }), t('chip.log', { amount: 200, goal: goals[0]?.name ?? 'laptop' }), t('chip.month'), t('chip.tip')],
+    chips: [t('chip.whatCan'), t('chip.month'), t('chip.meals', { amount: money(1500) }), t('chip.tip')],
   };
+
+  function hello(): CoachReply {
+    return {
+      text: [
+        HOW_ARE_YOU_RE.test(lower) ? t('coach.howAreYou') : '',
+        t('coach.hi', { name: first, total: money(tot.total) }),
+        st.current ? t('coach.hiStreak', { n: st.current }) : '',
+        st.savedToday ? t('coach.hiLogged') : t('coach.hiNotYet'),
+      ].filter(Boolean).join(' '),
+      chips: [t('chip.daily'), t('chip.whatCan'), t('chip.month')],
+    };
+  }
+
+  /** a cheap-meals plan for a weekly (or daily) food budget; ₱1,500 a week when no amount is given */
+  function meals(): CoachReply {
+    // counts like "3 meals", "2 days" or "3 beses" are not the budget: "plan 3 meals a day with 150" budgets on 150
+    const amt = parseAmounts(lower.replace(/\b\d+\s*(?:x\b|times\b|beses\b|meals?\b|kainan\b|days?\b|araw\b|people\b|persons?\b|tao\b|katao\b)/g, ' '))[0];
+    const daily = /a day|per day|kada araw|isang araw|daily|araw-araw/.test(lower);
+    const week = amt ? (daily ? amt * 7 : amt) : 1500;
+    const body = t('coach.meals', { week: money(week), day: money(Math.round(week / 7)), meal: money(Math.round(week / 21)) });
+    return { text: amt ? body : `${body}\n\n${t('coach.mealsAssumed', { amount: money(1500) })}` };
+  }
+
+  /** the 50/30/20 split, worked out when the user gives an income */
+  function budget(): CoachReply {
+    const income = parseAmounts(lower.replace(/50\/30\/20/g, ' ')).find((n) => n >= 100);
+    if (!income) return { text: t('coach.budget', { amount: money(20000) }) };
+    return {
+      text: t('coach.budgetFor', { income: money(income), needs: money(Math.round(income * 0.5)), wants: money(Math.round(income * 0.3)), save: money(Math.round(income * 0.2)) }),
+      chips: [t('chip.daily'), t('chip.prioritize')],
+    };
+  }
 
   function thisMonth(): CoachReply {
     const delta = tot.lastMonth > 0 ? ((tot.thisMonth - tot.lastMonth) / tot.lastMonth) * 100 : null;

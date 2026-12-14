@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useApp, onBadges, getState } from './lib/store';
 import { handleBack, toast, useUI, type Route } from './lib/ui';
 import { onBackButton, haptic } from './lib/native';
-import { fanfare } from './lib/fx';
+import { playSound } from './lib/fx';
 import { t } from './lib/i18n';
 import { TabBar } from './components/TabBar';
 import { Toasts, ConfirmDialog, CelebrationOverlay } from './components/Overlays';
@@ -68,7 +68,8 @@ export default function App() {
   useEffect(() => {
     onBadges((badges) => {
       const st = getState().settings;
-      fanfare(st.sound);
+      // the bells ring with the first badge toast, after the save sound has finished
+      playSound('badge', st.sound, getState().txs.length ? 1.8 : 0);
       void haptic('success', st.haptics);
       badges.forEach((b, i) => setTimeout(() => toast({ text: t('badge.unlocked', { name: b.title }), sub: b.desc(), icon: b.icon, tone: 'badge' }, 3600), i * 900 + (getState().txs.length ? 1800 : 0)));
     });

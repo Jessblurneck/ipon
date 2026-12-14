@@ -159,6 +159,46 @@ button.deck-count::before {
   right: 8px;
 }
 
+/* Stacked upwards (the Wallet deck): the cards behind peek out over the top edge, so the top card
+   sits --deck-top lower and every card shrinks from its top edge */
+.deck-up .deck-card {
+  top: var(--deck-top);
+  transform-origin: 50% 0;
+}
+.deck-up .deck-skip {
+  top: calc(var(--deck-top) + var(--deck-h) / 2 - 22px);
+}
+
+/* Position dots under the deck: the current card is a short ink bar */
+.deck-foot-dots {
+  justify-content: center;
+  margin-top: 4px;
+}
+.deck-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 16px;
+}
+.deck-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--faint);
+  opacity: 0.6;
+  transition: width 0.2s ease, background-color 0.2s ease, opacity 0.2s ease;
+}
+.deck-dot[data-on] {
+  width: 18px;
+  background: var(--foreground);
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .deck-dot {
+    transition: none;
+  }
+}
+
 .deck-sr {
   position: absolute;
   width: 1px;

@@ -11,6 +11,7 @@ import { t } from '../lib/i18n';
 import type { ChatMsg } from '../lib/types';
 import { Hachi } from '../components/Hachi';
 import { EmojiText } from '../components/EmojiIcon';
+import { playSound } from '../lib/fx';
 
 
 export function Coach() {
@@ -28,6 +29,8 @@ export function Coach() {
     const q = text.trim();
     if (!q || typing) return;
     tap();
+    // the send pop starts the audio from this tap, so the reply chime can follow without one
+    playSound('sent', getState().settings.sound);
     setInput('');
     pushChat({ role: 'user', text: q });
     setTyping(true);
@@ -36,6 +39,7 @@ export function Coach() {
       const r = reply(q, getState());
       pushChat({ role: 'hachi', text: r.text, action: r.action, chips: r.chips });
       setTyping(false);
+      if (r.sound !== 'none') playSound(r.sound ?? 'reply', getState().settings.sound);
     }, delay);
   };
 
@@ -60,8 +64,13 @@ export function Coach() {
             <Hachi mood={typing ? 'think' : 'wave'} size={58} className="mt-3" />
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <h1 className="text-[20px] leading-6 font-bold tracking-[-0.02em]">Hachi</h1>
-            <p className="truncate text-[13px] text-muted-foreground">{t('coach.sub')}</p>
+            <div className="flex items-center gap-2">
+              <h1 className="text-[20px] leading-6 font-bold tracking-[-0.02em]">Hachi</h1>
+              <span className="rounded-[6px] px-1.5 py-px text-[11px] leading-[14px] font-bold shadow-[inset_0_0_0_1px_var(--input)]">{t('coach.badge')}</span>
+            </div>
+            <p className="truncate text-[13px] text-muted-foreground" aria-live="polite">
+              {typing ? t('coach.typing') : t('coach.sub')}
+            </p>
           </div>
           {s.chat.length > 0 && (
             <button
@@ -77,7 +86,12 @@ export function Coach() {
         </div>
       </header>
 
-      <div className="no-scrollbar scroll-contain flex-1 overflow-y-auto px-5 pt-3 pb-4">
+      <div className="no-scrollbar scroll-contain flex-1 overflow-y-auto px-5 pt-3 pb-4" role="log" aria-label={t('coach.thread')}>
+        {/* always first in the thread, and kept when the chat is cleared */}
+        <div className="mx-auto mb-3 flex max-w-[320px] gap-2 rounded-[14px] bg-muted px-3 py-2.5 text-[12px] leading-4 text-muted-foreground">
+          <Icon name="info" size={16} className="shrink-0" />
+          <p>{t('coach.notice')}</p>
+        </div>
         {!s.chat.length && (
           <div className="card mb-3 flex flex-col items-center px-5 pt-5 pb-6 text-center">
             <Hachi mood="wave" size={120} className="relative" />

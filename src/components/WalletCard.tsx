@@ -1,7 +1,8 @@
 import type { CSSProperties, KeyboardEvent } from 'react';
 import type { Goal } from '../lib/types';
 import type { GoalStats } from '../lib/calc';
-import { money } from '../lib/format';
+import { money, pctLabel } from '../lib/format';
+import { fmtDate } from '../lib/dates';
 import { t, type Key } from '../lib/i18n';
 import { Icon } from './Icon';
 import { EmojiIcon, EmojiText } from './EmojiIcon';
@@ -135,18 +136,23 @@ export function SplitMoney({ text, className }: { text: string; className?: stri
 }
 
 /**
- * The small account card in the swipe deck: one flat brand colour with a large soft circle, the
- * logo tile and account name top left, the type word top right, the balance bottom left and two
- * round translucent buttons (add savings, more) bottom right.
+ * The pocket card in the Wallet's stacked deck: one flat brand colour (honey for cash) with a large
+ * faint ring. Top row: the logo (or the pocket's icon) on a white tile, the pocket's name with where
+ * it is kept and its type underneath, and two round translucent buttons (add savings, more). Then the
+ * balance, large, and at the bottom the progress toward the target with the deadline.
  */
 export function DeckWalletCard({ data, onClick, onAdd, onMenu, label, masked = false }: { data: CardData; onClick?: () => void; onAdd?: () => void; onMenu?: () => void; label?: string; masked?: boolean }) {
   const place = placeById(data.where);
   const face = cardFace(place?.id);
   const lightFace = face.fg !== '#FFFFFF';
-  const title = place ? placeName(place) : data.name;
-  const kind = place ? t(`wallet.kind.${place.group}` as Key) : t(data.kind === 'goal' ? 'wallet.goalCard' : 'wallet.fundCard');
+  const kindWord = t(data.kind === 'goal' ? 'wallet.goalCard' : 'wallet.fundCard');
+  const sub = place ? `${placeName(place)} · ${kindWord}` : kindWord;
+  const hasTarget = data.target > 0;
+  const pct = pctLabel(data.pct);
+  const progress = !hasTarget ? t('wallet.noTarget') : masked ? t('wallet.saved', { pct }) : t('wallet.ofTarget', { pct, target: money(data.target) });
+  const when = data.deadline ? t('goal.by', { date: fmtDate(data.deadline, true) }) : t(data.kind === 'goal' ? 'goal.noDeadline' : 'wallet.openFund');
   const interactive = !!onClick;
-  const fab = lightFace ? 'rgb(0 0 0 / 0.08)' : 'rgb(255 255 255 / 0.18)';
+  const fab = lightFace ? 'rgb(23 23 26 / 0.1)' : 'rgb(255 255 255 / 0.18)';
   return (
     <div
       role={interactive ? 'button' : undefined}
@@ -154,24 +160,24 @@ export function DeckWalletCard({ data, onClick, onAdd, onMenu, label, masked = f
       aria-label={label}
       onClick={onClick}
       onKeyDown={interactive ? (e: KeyboardEvent) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onClick?.()) : undefined}
-      className={cx('wallet-card deck-face relative flex h-full flex-col justify-between overflow-hidden rounded-[22px] p-[18px] text-left', interactive && 'press cursor-pointer')}
+      className={cx('wallet-card deck-face relative flex h-full flex-col justify-between overflow-hidden rounded-[22px] pt-4 pr-4 pb-[18px] pl-[18px] text-left', interactive && 'press cursor-pointer')}
       style={{ background: face.bg, color: face.fg }}
     >
-      {/* one large soft circle, bottom right, clipped by the card */}
-      <span aria-hidden="true" className="pointer-events-none absolute -right-[64px] -bottom-[118px] h-[220px] w-[220px] rounded-full" style={{ background: lightFace ? 'rgb(255 255 255 / 0.25)' : 'rgb(255 255 255 / 0.10)' }} />
+      {/* one large faint ring, bottom right, clipped by the card */}
+      <span aria-hidden="true" className="pointer-events-none absolute -right-10 -bottom-[70px] h-[190px] w-[190px] rounded-full" style={{ border: `26px solid ${lightFace ? 'rgb(255 255 255 / 0.22)' : 'rgb(255 255 255 / 0.08)'}` }} />
 
-      <div className="relative flex items-center gap-2.5">
-        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[8px] bg-white text-[#17171a]" aria-hidden="true">
-          {place ? <PlaceBadge place={place} size={22} /> : <EmojiIcon emoji={data.emoji} size={16} />}
+      <div className="relative flex items-center gap-3">
+        <span className="grid h-[34px] w-[34px] shrink-0 place-items-center overflow-hidden rounded-[11px] bg-white text-[#17171a]" aria-hidden="true">
+          {place ? <PlaceBadge place={place} size={28} /> : <EmojiIcon emoji={data.emoji} size={18} />}
         </span>
-        <span className="min-w-0 flex-1 truncate text-[14px] leading-[18px] font-semibold">
-          <EmojiText text={title} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-[15px] leading-5 font-bold">
+            <EmojiText text={data.name} />
+          </span>
+          <span className="truncate text-[12px] leading-4" style={{ color: face.sub }}>
+            {sub}
+          </span>
         </span>
-        <span className="shrink-0 text-[12px] leading-4 font-medium opacity-70">{kind}</span>
-      </div>
-
-      <div className="relative flex items-end justify-between gap-3">
-        <SplitMoney text={masked ? MASK : money(data.saved)} className="num min-w-0 truncate text-[26px] leading-[30px] font-semibold tracking-[-0.02em]" />
         <span className="flex shrink-0 gap-2">
           {onAdd && (
             <button
@@ -203,6 +209,20 @@ export function DeckWalletCard({ data, onClick, onAdd, onMenu, label, masked = f
               <Icon name="more" size={18} />
             </button>
           )}
+        </span>
+      </div>
+
+      <SplitMoney text={masked ? MASK : money(data.saved)} className="num relative truncate text-[30px] leading-[34px] font-extrabold tracking-[-0.03em]" />
+
+      <div className="relative flex flex-col gap-2">
+        {hasTarget && (
+          <span className="block h-1 overflow-hidden rounded-full" style={{ background: lightFace ? 'rgb(23 23 26 / 0.15)' : 'rgb(255 255 255 / 0.22)' }} aria-hidden="true">
+            <span className="block h-full rounded-full" style={{ width: `${Math.min(100, Math.max(0, data.pct))}%`, background: lightFace ? '#17171A' : '#FFFFFF' }} />
+          </span>
+        )}
+        <span className="flex justify-between gap-3 text-[12px] leading-4 font-semibold" style={{ color: face.sub }}>
+          <span className="num truncate">{progress}</span>
+          <span className="shrink-0">{when}</span>
         </span>
       </div>
     </div>

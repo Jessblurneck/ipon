@@ -654,14 +654,6 @@ input[type="range"]::-moz-range-thumb {
   --background: #26262a;
 }
 
-/* Wallet split bar and legend: where the money is kept. Honey for e-wallets, ink for banks,
-   green for cash, a quiet grey for pockets without a place (all paired with text labels). */
-:root {
-  --split-ewallet: var(--honey);
-  --split-bank: var(--foreground);
-  --split-cash: var(--success);
-  --split-none: var(--faint);
-}
 /* Wallet list / cards switch: the chosen option on a raised thumb (as in the segmented control) */
 .view-thumb {
   background: var(--card);
