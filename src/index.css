@@ -206,9 +206,14 @@ body {
 }
 
 @media (min-width: 560px) {
+  /* html takes the same backdrop as body: the frame's top margin collapses through body, so the
+     strip above the frame is painted by html (otherwise a band in another colour across the top).
+     :root outranks the plain html rule in index.html's first-frame style. */
+  :root,
   body {
     background: #e7e7ea;
   }
+  :root.dark,
   .dark body,
   body:where(.dark *) {
     background: #050507;
