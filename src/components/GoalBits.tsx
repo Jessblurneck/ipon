@@ -182,13 +182,13 @@ export function GoalCard({ goal, st }: { goal: Goal; st: GoalStats; i?: number }
     <button onClick={() => open(goal)} className="press card block w-full p-4 text-left">
       <div className="flex items-center gap-3">
         <EmojiTile goal={goal} size={36} />
-        <p className="min-w-0 flex-1 truncate text-[15px] font-semibold">
+        <p className="font-display min-w-0 flex-1 truncate text-[15px]">
           <EmojiText text={goal.name} />
         </p>
         {(st.status === 'behind' || st.done) && <StatusPill status={st.status} />}
       </div>
       <div className="mt-3 flex items-baseline justify-between gap-2">
-        <span className="num text-[15px] font-bold">{money(st.saved)}</span>
+        <span className="num font-display text-[15px]">{money(st.saved)}</span>
         <span className="num text-[13px] text-muted-foreground">{money(goal.target)}</span>
       </div>
       <Bar pct={st.pct} className="mt-2" />
@@ -208,7 +208,7 @@ export function FundCard({ goal, st, flow }: { goal: Goal; st: GoalStats; flow: 
       <p className="mt-3 truncate text-[13px] font-medium text-muted-foreground">
         <EmojiText text={goal.name} />
       </p>
-      <p className="num truncate text-[20px] leading-tight font-bold tracking-[-0.03em]">{money(st.saved, { compact: st.saved >= 100000 })}</p>
+      <p className="num font-display truncate text-[20px] leading-tight">{money(st.saved, { compact: st.saved >= 100000 })}</p>
       {goal.target > 0 ? <Bar pct={st.pct} className="mt-2.5" /> : <p className="mt-2.5 text-[12px] text-muted-foreground">{t('fund.noTarget')}</p>}
       <div className="mt-auto flex items-center gap-3 pt-2.5 text-[12px] font-medium">
         <span className="num flex items-center gap-0.5">
@@ -255,7 +255,7 @@ export function TxRow({ tx, goal, onDelete, showDate = true, showGoal = true }: 
           {fmtTime(tx.date)}
         </p>
       </div>
-      <p className={cx('num shrink-0 text-[15px] font-bold', dep ? 'text-foreground' : 'text-destructive')}>
+      <p className={cx('num font-display shrink-0 text-[15px]', dep ? 'text-foreground' : 'text-destructive')}>
         {dep ? '+' : '−'}
         {money(tx.amount)}
       </p>

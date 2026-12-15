@@ -294,11 +294,13 @@
 .sp-shine { animation-name: spShine; }
 @keyframes spShine { 0%, 74.36% { transform: translateX(0); } 83.33%, 100% { transform: translateX(380px); } }
 
-/* the wordmark: IPON letters rise one by one */
+/* the wordmark: IPON letters rise one by one. Pinned to the body face (Plus Jakarta Sans), not the
+   display face: the launch screen keeps its look, and it never waits on or swaps to a second font
+   mid-animation. */
 .sp-word {
   display: flex;
   margin: 26px -0.32em 0 0;
-  font-family: var(--font-display);
+  font-family: var(--font-sans);
   font-size: 26px;
   line-height: 32px;
   font-weight: 700;

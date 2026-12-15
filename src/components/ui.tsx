@@ -227,7 +227,7 @@ export function PageHeader({ title, right, sub, muted }: { title: string; right?
           <Icon name="left" size={18} />
         </button>
         <div className="min-w-0 text-center">
-          <h1 className={cx('truncate', muted ? 'text-[15px] font-semibold text-muted-foreground' : 'text-[16px] leading-[22px] font-bold tracking-tight')}>
+          <h1 className={cx('truncate', muted ? 'font-sans text-[15px] font-semibold text-muted-foreground' : 'text-[16px] leading-[22px]')}>
             <EmojiText text={title} />
           </h1>
           {sub && <p className="truncate text-[12px] text-muted-foreground">{sub}</p>}
@@ -243,7 +243,7 @@ export function ScreenTitle({ title, sub, right, className }: { title: string; s
   return (
     <header className={cx('flex min-h-11 items-center justify-between gap-3 pt-2', className)}>
       <div className="min-w-0">
-        <h1 className="text-[28px] leading-[34px] font-extrabold tracking-[-0.02em]">{title}</h1>
+        <h1 className="text-[28px] leading-[34px]">{title}</h1>
         {sub && <p className="mt-0.5 truncate text-[13px] text-muted-foreground">{sub}</p>}
       </div>
       {right && <div className="flex shrink-0 items-center gap-2">{right}</div>}
@@ -264,7 +264,7 @@ export function StatTile({ icon, iconClass, label, value, sub, tint = 'card', on
         </span>
         <span className="min-w-0 truncate text-[13px] font-medium text-muted-foreground">{label}</span>
       </span>
-      <span className="num mt-3 block truncate text-[22px] leading-tight font-bold tracking-[-0.03em]">{value}</span>
+      <span className="num font-display mt-3 block truncate text-[22px] leading-tight">{value}</span>
       {sub && <span className="mt-0.5 block truncate text-[12px] text-muted-foreground">{sub}</span>}
       {children}
     </>
@@ -322,7 +322,7 @@ export function Stat({ label, value, sub, accent }: { label: string; value: Reac
   return (
     <div className="card p-4">
       <p className="text-[12px] font-medium text-muted-foreground">{label}</p>
-      <p className="num mt-1 text-[20px] font-bold tracking-tight" style={{ color: accent }}>
+      <p className="num font-display mt-1 text-[20px]" style={{ color: accent }}>
         {value}
       </p>
       {sub && <p className="mt-0.5 text-[12px] text-muted-foreground">{sub}</p>}

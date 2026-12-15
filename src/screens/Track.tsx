@@ -88,7 +88,7 @@ export function Track() {
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="eyebrow">{t('track.currentStreak')}</span>
               <span className="mt-1 flex items-baseline gap-1.5">
-                <span className="num text-[40px] leading-[44px] font-extrabold tracking-[-0.04em]">{st.current}</span>
+                <span className="num font-display text-[40px] leading-[44px]">{st.current}</span>
                 <span className="text-[17px] font-bold text-muted-foreground">{tn('unit.dayWord', st.current)}</span>
               </span>
               <span className="mt-1 text-[13px] leading-[18px] text-muted-foreground">{st.current > 0 ? t('track.best', { n: st.best }) : t('track.start')}</span>
@@ -101,7 +101,7 @@ export function Track() {
               <Icon name="coins" size={20} />
             </span>
             <span className="min-w-0 flex-1 text-[14px] font-medium text-muted-foreground">{t('track.savedMonth')}</span>
-            <span className="num text-[20px] leading-6 font-bold tracking-[-0.03em]">{money(thisMonth.inflow, { compact: thisMonth.inflow >= 100000 })}</span>
+            <span className="num font-display text-[20px] leading-6">{money(thisMonth.inflow, { compact: thisMonth.inflow >= 100000 })}</span>
             <Icon name="right" size={16} className="-mr-1 shrink-0 text-muted-foreground" />
           </button>
         </section>
@@ -194,7 +194,7 @@ export function Track() {
             ] as const
           ).map(([m, n, label]) => (
             <span key={m} className="flex flex-col items-center gap-0.5 py-3">
-              <span className="num text-[17px] leading-[22px] font-bold">{n}</span>
+              <span className="num font-display text-[17px] leading-[22px]">{n}</span>
               <span className="flex items-center gap-1.5 text-[12px] leading-4 font-medium text-muted-foreground">
                 <span className="grid w-2.5 place-items-center" aria-hidden="true">
                   {m === 'saved' ? <span className="h-[6px] w-[6px] rounded-full bg-honey-deep" /> : m === 'missed' ? <span className="h-[2px] w-[9px] rounded-full bg-destructive" /> : <Icon name="leaf" size={11} className="text-success" />}
@@ -224,7 +224,7 @@ export function Track() {
                     {dot && <span className={cx('h-2 w-2 rounded-full', dot)} aria-hidden="true" />}
                     {t(k)}
                   </span>
-                  <span className={cx('num truncate text-[18px] leading-6 font-bold tracking-[-0.02em]', c)}>{v}</span>
+                  <span className={cx('num font-display truncate text-[18px] leading-6', c)}>{v}</span>
                 </div>
               ))}
             </div>
@@ -244,7 +244,7 @@ export function Track() {
                       <p className="truncate text-[15px] font-semibold">
                         <EmojiText text={b.goal.name} />
                       </p>
-                      <p className={cx('num text-[14px] font-bold', b.net < 0 && 'text-destructive')}>{money(b.net, { sign: b.net > 0 })}</p>
+                      <p className={cx('num font-display text-[14px]', b.net < 0 && 'text-destructive')}>{money(b.net, { sign: b.net > 0 })}</p>
                     </div>
                     <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-track">
                       <div className="h-full bg-foreground" style={{ width: `${(b.inflow / max) * 100}%` }} />

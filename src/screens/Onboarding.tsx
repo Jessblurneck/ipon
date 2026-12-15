@@ -99,7 +99,7 @@ export function Onboarding() {
               </div>
               <div className="text-center">
                 <p className="text-[12px] font-medium tracking-[0.3em] text-muted-foreground">IPON</p>
-                <h1 className="mt-2 text-[30px] leading-[1.12] font-bold tracking-[-0.035em]">
+                <h1 className="mt-2 text-[30px] leading-[1.12]">
                   {t('onb.headline')} <span className="text-foreground">{t('onb.headlineAccent')}</span>
                 </h1>
                 <p className="mt-3 text-[15px] text-muted-foreground">{t('onb.body')}</p>
@@ -142,7 +142,7 @@ export function Onboarding() {
 
           {step === 2 && (
             <>
-              <h2 className="mt-8 text-[24px] leading-tight font-bold tracking-[-0.03em]">{first ? t('onb.goalQName', { name: first }) : t('onb.goalQ')}</h2>
+              <h2 className="mt-8 text-[24px] leading-tight">{first ? t('onb.goalQName', { name: first }) : t('onb.goalQ')}</h2>
               <p className="mt-1.5 text-[14px] text-muted-foreground">{t('onb.goalSub')}</p>
               <div className="mt-5 grid grid-cols-3 gap-2">
                 {TEMPLATES.map((g, i) => (
@@ -178,7 +178,7 @@ export function Onboarding() {
               </div>
               <div className="card mt-3 p-4">
                 <p className="text-[13px] text-muted-foreground">{t('onb.thatsJust')}</p>
-                <p key={plan.daily} className="num text-[28px] font-bold tracking-[-0.03em]">
+                <p key={plan.daily} className="num font-display text-[28px]">
                   {money(plan.daily)}
                   <span className="text-[15px] font-medium tracking-normal text-muted-foreground"> {t('onb.aDay')}</span>
                 </p>
@@ -196,7 +196,7 @@ export function Onboarding() {
               <div className="mt-10 flex justify-center">
                 <ReminderArt />
               </div>
-              <h2 className="mt-6 text-center text-[24px] leading-tight font-bold tracking-[-0.03em]">{t('onb.remindQ')}</h2>
+              <h2 className="mt-6 text-center text-[24px] leading-tight">{t('onb.remindQ')}</h2>
               <p className="mt-1.5 text-center text-[14px] text-muted-foreground">{t('onb.remindSub')}</p>
               <div className="mt-6 grid grid-cols-2 gap-2">
                 {TIMES.map((x) => (

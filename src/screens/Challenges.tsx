@@ -146,7 +146,7 @@ function ChallengeCard({ c }: { c: Challenge }) {
         />
       </div>
       <div className="mt-3 flex items-baseline justify-between">
-        <p className="num text-[20px] font-bold tracking-[-0.03em]">{money(saved)}</p>
+        <p className="num font-display text-[20px]">{money(saved)}</p>
         <p className="num text-[13px] text-muted-foreground">{t('common.of', { amount: money(total) })}</p>
       </div>
       <Bar pct={(saved / total) * 100} className="mt-1.5" />
@@ -247,7 +247,7 @@ export function ChallengeSheet() {
         </Field>
         <div className="inset-panel p-4 text-center">
           <p className="text-[13px] font-medium text-muted-foreground">{t('chal.youSave')}</p>
-          <p className="num text-[30px] font-bold tracking-[-0.03em]">{money(total)}</p>
+          <p className="num font-display text-[30px]">{money(total)}</p>
           <p className="text-[13px] text-muted-foreground">{t('chal.in', { n, unit: unitWord(tpl, n) })}</p>
         </div>
         <Button size="lg" block disabled={b <= 0} onClick={start}>

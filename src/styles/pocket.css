@@ -138,17 +138,20 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-family: var(--font-display);
   font-size: 15px;
   line-height: 20px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-weight: 800;
+  letter-spacing: -0.015em;
 }
 .pocket-card-amt {
   flex-shrink: 0;
   justify-items: end;
+  font-family: var(--font-display);
   font-size: 15px;
   line-height: 20px;
-  font-weight: 700;
+  font-weight: 800;
+  letter-spacing: -0.015em;
 }
 .pocket-card-amt .pocket-mask {
   letter-spacing: 0.14em;
@@ -256,9 +259,10 @@
 .pocket-total-fig {
   max-width: 100%;
   margin-top: 2px;
+  font-family: var(--font-display);
   font-weight: 800;
   line-height: 1.1;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.015em;
   white-space: nowrap;
   /* pressed into the front: a dark lip above, a lit lip below */
   text-shadow:

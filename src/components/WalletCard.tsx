@@ -94,14 +94,14 @@ export function WalletCard({ data, className, style, onClick, onMenu, label, mas
           </span>
         )}
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-[15px] leading-5 font-bold">
+          <span className="font-display truncate text-[15px] leading-5">
             <EmojiText text={title} />
           </span>
           <span className="truncate text-[12px] leading-4" style={{ color: face.sub }}>
             <EmojiText text={sub} />
           </span>
         </span>
-        <span className="num shrink-0 text-[22px] leading-7 font-extrabold tracking-[-0.03em]">{masked ? MASK : money(data.saved)}</span>
+        <span className="num font-display shrink-0 text-[22px] leading-7">{masked ? MASK : money(data.saved)}</span>
         {onMenu && (
           <button
             onClick={(e) => {
@@ -171,7 +171,7 @@ export function DeckWalletCard({ data, onClick, onAdd, onMenu, label, masked = f
           {place ? <PlaceBadge place={place} size={28} /> : <EmojiIcon emoji={data.emoji} size={18} />}
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-[15px] leading-5 font-bold">
+          <span className="font-display truncate text-[15px] leading-5">
             <EmojiText text={data.name} />
           </span>
           <span className="truncate text-[12px] leading-4" style={{ color: face.sub }}>
@@ -212,7 +212,7 @@ export function DeckWalletCard({ data, onClick, onAdd, onMenu, label, masked = f
         </span>
       </div>
 
-      <SplitMoney text={masked ? MASK : money(data.saved)} className="num relative truncate text-[30px] leading-[34px] font-extrabold tracking-[-0.03em]" />
+      <SplitMoney text={masked ? MASK : money(data.saved)} className="num font-display relative truncate text-[30px] leading-[34px]" />
 
       <div className="relative flex flex-col gap-2">
         {hasTarget && (

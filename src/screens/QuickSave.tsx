@@ -293,7 +293,7 @@ export function QuickSaveSheet() {
               <div className="flex items-center gap-3">
                 <div className="chip h-10 w-10 text-xl">{parsed.goal ? <EmojiIcon emoji={parsed.goal.emoji} size={20} /> : '?'}</div>
                 <div className="min-w-0 flex-1">
-                  <p className={cx('num text-[22px] font-bold tracking-tight', parsed.kind === 'withdraw' ? 'text-destructive' : 'text-foreground')}>
+                  <p className={cx('num font-display text-[22px]', parsed.kind === 'withdraw' ? 'text-destructive' : 'text-foreground')}>
                     {parsed.kind === 'deposit' ? '+' : '−'}
                     {money(parsed.amount)}
                   </p>

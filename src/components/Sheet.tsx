@@ -47,7 +47,7 @@ export function Sheet({ open, onClose, children, title, actions, className }: { 
         </div>
         {title && (
           <div className="flex shrink-0 items-center gap-2 px-5 pt-3">
-            <div className="min-w-0 flex-1 truncate text-[20px] leading-[26px] font-bold tracking-[-0.02em]">{title}</div>
+            <div className="font-display min-w-0 flex-1 truncate text-[20px] leading-[26px]">{title}</div>
             {actions}
             <button
               aria-label={t('common.close')}

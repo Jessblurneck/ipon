@@ -62,7 +62,7 @@ export function FundDetail({ id }: { id: string }) {
       <div className="flex flex-1 flex-col gap-6 px-5 pt-1 pb-6">
         {/* ── name and balance ── */}
         <section className="flex flex-col gap-1.5">
-          <h1 className="text-[26px] leading-8 font-bold tracking-[-0.03em]">
+          <h1 className="text-[26px] leading-8">
             <EmojiText text={fund.name} />
           </h1>
           <p className="text-[13px] text-muted-foreground">{ef ? t('fund.efSub') : targeted ? t('fund.targetOf', { target: money(fund.target) }) : t('fund.noTarget')}</p>
@@ -94,7 +94,7 @@ export function FundDetail({ id }: { id: string }) {
               ] as [Key, number, string][]
             ).map(([k, v, c]) => (
               <div key={k} className="flex min-w-0 flex-col gap-0.5">
-                <span className={cx('num truncate text-[20px] leading-[26px] font-bold tracking-[-0.02em]', c)}>{k === 'fund.net' ? money(v, { sign: v > 0, compact: Math.abs(v) >= 100000 }) : money(v, { compact: v >= 100000 })}</span>
+                <span className={cx('num font-display truncate text-[20px] leading-[26px]', c)}>{k === 'fund.net' ? money(v, { sign: v > 0, compact: Math.abs(v) >= 100000 }) : money(v, { compact: v >= 100000 })}</span>
                 <span className="text-[12px] text-muted-foreground">{t(k)}</span>
               </div>
             ))}
@@ -344,7 +344,7 @@ export function FundEditorSheet() {
               <p className="text-[13px] font-medium text-muted-foreground">
                 {t('ef.target')}
               </p>
-              <p className="num text-[28px] font-bold tracking-[-0.03em]">{money(tgt)}</p>
+              <p className="num font-display text-[28px]">{money(tgt)}</p>
               <p className="text-[13px] text-muted-foreground">{t('ef.why')}</p>
             </div>
           </div>

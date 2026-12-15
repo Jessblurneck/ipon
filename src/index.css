@@ -1,8 +1,13 @@
 @import "tailwindcss";
-/* Plus Jakarta Sans (variable) for text and figures, with Inter behind it for any glyph Jakarta
-   lacks (such as the peso sign). Both are bundled locally for offline use. */
+/* Two typefaces, both bundled locally for offline use (no request ever leaves the app):
+   - Plus Jakarta Sans (variable) for body text, labels, captions, inputs and small inline amounts.
+     It has the peso sign; Inter stays behind it for any other glyph Jakarta lacks.
+   - Nunito (variable) as the display face: headings, card titles and standalone figures (see
+     "Display type" below). Its rounded ends match Hachi. Nunito has the peso sign and tabular
+     numerals, so amounts in Nunito take their ₱ from Nunito itself. */
 @import "@fontsource-variable/plus-jakarta-sans/wght.css";
 @import "@fontsource-variable/inter/opsz.css";
+@import "@fontsource-variable/nunito/wght.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -71,7 +76,7 @@
   --shadow-2xl: var(--shadow-float);
 
   --font-sans: "Plus Jakarta Sans Variable", "Inter Variable", "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: var(--font-sans);
+  --font-display: "Nunito Variable", var(--font-sans);
   /* headings and figures may go bold; nothing heavier than 800 */
   --font-weight-black: 800;
   --font-weight-extrabold: 800;
@@ -457,20 +462,22 @@ html:not([data-vfix-mode='off']) .scroll-contain {
     color: var(--muted-foreground);
   }
 
-  /* Section title: 17/22 800 */
+  /* Section title: 17/22 800, display face */
   .section-title {
+    font-family: var(--font-display);
     font-size: 17px;
     line-height: 22px;
     font-weight: 800;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.015em;
   }
 
-  /* The big money figure: 44/48 800 */
+  /* The big money figure: 44/48 800, display face */
   .money-xl {
+    font-family: var(--font-display);
     font-size: 44px;
     line-height: 48px;
     font-weight: 800;
-    letter-spacing: -0.035em;
+    letter-spacing: -0.015em;
     font-variant-numeric: tabular-nums;
   }
 
@@ -481,12 +488,17 @@ html:not([data-vfix-mode='off']) .scroll-contain {
     border-radius: 18px;
   }
 
-  h1,
-  h2,
-  h3,
+  /* Display type: Nunito 800 with light tracking, for screen, sheet, section and card titles and
+     for standalone figures (hero amounts, stat values, amounts at the end of a row, ring percents).
+     h1-h3 get it automatically (an .eyebrow heading stays body text); anything else opts in with
+     the font-display utility. Weight and tracking come from here, so display elements carry no
+     font-bold / tracking-* utilities of their own. Body text, labels, captions, inputs, buttons
+     and amounts inside a sentence stay Plus Jakarta Sans. Amounts keep .num (tabular numerals). */
+  :where(h1, h2, h3):not(.eyebrow),
   .font-display {
     font-family: var(--font-display);
-    letter-spacing: -0.025em;
+    font-weight: 800;
+    letter-spacing: -0.015em;
   }
 
   /* Pressable: only a short colour/opacity change, no movement. */

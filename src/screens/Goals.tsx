@@ -100,7 +100,7 @@ export function Savings() {
     return (
       <div className="flex flex-col items-center px-6 pt-safe pb-32 text-center">
         <Hachi mood="sleepy" size={140} className="mt-16" />
-        <h2 className="mt-5 text-[20px] font-bold">{t('goals.emptyTitle')}</h2>
+        <h2 className="mt-5 text-[20px]">{t('goals.emptyTitle')}</h2>
         <p className="mt-1.5 text-[15px] text-muted-foreground">{t('goals.emptyBody')}</p>
         <Button className="mt-6" size="lg" icon="plus" onClick={() => openSheet({ name: 'goal' })}>
           {t('goal.create')}
@@ -129,7 +129,7 @@ export function Savings() {
       {/* ══ title with the hide-balances eye, and the view switch ══ */}
       <div className="flex flex-col gap-4">
         <header className="flex min-h-11 items-center justify-between gap-3 pt-1.5">
-          <h1 className="text-[28px] leading-[34px] font-extrabold tracking-[-0.025em]">{t('savings.title')}</h1>
+          <h1 className="text-[28px] leading-[34px]">{t('savings.title')}</h1>
           <button onClick={() => (tap(), setBalancesHidden(!masked))} className="press icon-btn" aria-pressed={masked} aria-label={t('wallet.hide')}>
             <Icon name={masked ? 'eyeOff' : 'eye'} size={18} />
           </button>
@@ -356,7 +356,7 @@ export function Savings() {
 function TotalMoney({ text, className }: { text: string; className?: string }) {
   const m = /^(.*?)(\.\d{2})$/.exec(text);
   return (
-    <span className={cx('num relative truncate text-[40px] leading-[48px] font-extrabold tracking-[-0.035em]', className)}>
+    <span className={cx('num font-display relative truncate text-[40px] leading-[48px]', className)}>
       {m ? m[1] : text}
       {m && <span className="wallet-total-soft text-[24px]">{m[2]}</span>}
     </span>
@@ -436,7 +436,7 @@ function PocketRow({ g, sub, amount, onClick, current, chevron }: { g: Goal; sub
         </span>
       </span>
       <span className="flex shrink-0 flex-col items-end">
-        <span className="num text-[15px] leading-5 font-bold">{amount}</span>
+        <span className="num font-display text-[15px] leading-5">{amount}</span>
         {sub && <span className="num text-[12px] leading-4 text-muted-foreground">{sub}</span>}
       </span>
       {current ? <Icon name="check" size={16} stroke={2.4} className="-mr-1 shrink-0" /> : chevron && <Icon name="right" size={16} className="-mr-1 shrink-0 text-muted-foreground" />}
@@ -578,7 +578,7 @@ export function GoalDetail({ id }: { id: string }) {
       <div className="flex flex-1 flex-col gap-6 px-5 pt-1 pb-6">
         {/* ── name, saved of target, progress ── */}
         <section className="flex flex-col gap-1.5">
-          <h1 className="text-[26px] leading-8 font-bold tracking-[-0.03em]">
+          <h1 className="text-[26px] leading-8">
             <EmojiText text={goal.name} />
           </h1>
           <KeptIn goal={goal} />
@@ -609,7 +609,7 @@ export function GoalDetail({ id }: { id: string }) {
                 ] as [Key, number | null][]
               ).map(([k, v]) => (
                 <div key={k} className="flex min-w-0 flex-col gap-0.5">
-                  <span className="num truncate text-[20px] leading-[26px] font-bold tracking-[-0.02em]">{v != null ? money(Math.ceil(v), { cents: false, compact: v >= 100000 }) : '—'}</span>
+                  <span className="num font-display truncate text-[20px] leading-[26px]">{v != null ? money(Math.ceil(v), { cents: false, compact: v >= 100000 }) : '—'}</span>
                   <span className="text-[12px] text-muted-foreground">{t(k)}</span>
                 </div>
               ))}
@@ -630,7 +630,7 @@ export function GoalDetail({ id }: { id: string }) {
           <section className="card flex flex-col gap-2 p-4">
             <div className="flex items-center justify-between gap-3">
               <h2 className="section-title">{t('goal.whatIf')}</h2>
-              <p className="num text-[18px] font-bold tracking-tight">
+              <p className="num font-display text-[18px]">
                 {money(perDay)}
                 <span className="text-[13px] font-semibold text-muted-foreground">{t('unit.slashDay')}</span>
               </p>

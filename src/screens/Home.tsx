@@ -197,7 +197,7 @@ export function Home() {
       {/* ══ greeting, add savings and the profile ══ */}
       <header className="flex items-center justify-between gap-3 pt-2">
         <div className="min-w-0">
-          <h1 className="truncate text-[24px] leading-[30px] font-extrabold tracking-[-0.03em]">
+          <h1 className="truncate text-[24px] leading-[30px]">
             {first}
           </h1>
           {/* five quick taps on the greeting open the hidden screen check (for testing on a phone) */}
@@ -257,7 +257,7 @@ export function Home() {
       {/* ══ streak: the count (opens Plan) and this week as seven comb cells ══ */}
       <section className="card mt-4 px-4 pt-3.5 pb-3">
         <div className="flex items-center justify-between gap-3">
-          <span className="text-[15px] leading-5 font-bold">
+          <span className="font-display text-[15px] leading-5">
             {tn("home.streak", st.current)}
           </span>
           <button
@@ -353,14 +353,14 @@ export function Home() {
                     <span className="today-sub text-[13px] leading-[18px] font-semibold">
                       {t("home.today")}
                     </span>
-                    <p className="truncate text-[15px] leading-5 font-bold">
+                    <p className="font-display truncate text-[15px] leading-5">
                       {m.g.name}
                     </p>
                   </div>
                   <div className="relative flex items-end justify-between gap-3">
                     <SplitMoney
                       text={money(doneToday ? m.st.savedToday : left)}
-                      className="num min-w-0 truncate text-[30px] leading-[34px] font-extrabold tracking-[-0.035em]"
+                      className="num font-display min-w-0 truncate text-[30px] leading-[34px]"
                     />
                     {doneToday ? (
                       <span className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-success-tint pr-3.5 pl-2 text-[14px] font-bold text-success">
@@ -494,7 +494,7 @@ export function Home() {
                 </span>
               </span>
               <Ring pct={gs.pct} size={44} stroke={4} color="var(--honey)">
-                <span className="num text-[11px] font-bold tracking-normal">
+                <span className="num font-display text-[11px]">
                   {pctLabel(gs.pct)}
                 </span>
               </Ring>

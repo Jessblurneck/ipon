@@ -230,7 +230,7 @@ export function GoalEditorSheet() {
                   ] as [Key, number][]
                 ).map(([l, v]) => (
                   <div key={l}>
-                    <p className="num text-[17px] font-bold tracking-tight">{money(v)}</p>
+                    <p className="num font-display text-[17px]">{money(v)}</p>
                     <p className="text-[12px] text-muted-foreground">{t(l)}</p>
                   </div>
                 ))}

@@ -69,7 +69,7 @@ export function Coach() {
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <div className="flex items-center gap-2">
-              <h1 className="text-[20px] leading-6 font-bold tracking-[-0.02em]">Hachi</h1>
+              <h1 className="text-[20px] leading-6">Hachi</h1>
               <span className="rounded-[6px] px-1.5 py-px text-[11px] leading-[14px] font-bold shadow-[inset_0_0_0_1px_var(--input)]">{t('coach.badge')}</span>
             </div>
             <p className="truncate text-[13px] text-muted-foreground" aria-live="polite">
@@ -102,7 +102,7 @@ export function Coach() {
         {!s.chat.length && (
           <div className="card mb-3 flex flex-col items-center px-5 pt-5 pb-6 text-center">
             <Hachi mood="wave" size={120} animate className="relative" />
-            <h2 className="relative mt-3 text-[20px] leading-[26px] font-bold tracking-[-0.02em]">{t('coach.welcome', { name: first })}</h2>
+            <h2 className="relative mt-3 text-[20px] leading-[26px]">{t('coach.welcome', { name: first })}</h2>
             <p className="relative mt-1.5 text-[15px] leading-[22px] text-muted-foreground">{t('coach.welcomeBody')}</p>
           </div>
         )}

@@ -239,11 +239,11 @@ export function Stats() {
           <section className="card glow-hero flex items-center justify-between gap-4 px-6 py-5">
             <div className="min-w-0">
               <p className="text-[13px] font-semibold text-muted-foreground">{t('home.progress')}</p>
-              <p className="num mt-1 truncate text-[24px] leading-7 font-extrabold tracking-[-0.03em]">{money(goalSum.saved)}</p>
+              <p className="num font-display mt-1 truncate text-[24px] leading-7">{money(goalSum.saved)}</p>
               <p className="num mt-0.5 truncate text-[13px] font-medium text-muted-foreground">{t('common.of', { amount: money(goalSum.target) })}</p>
             </div>
             <Ring pct={goalSum.pct} size={76} stroke={9} color="var(--honey)" track="var(--track)">
-              <span className="num text-[16px] font-extrabold tracking-[-0.02em]">{Math.round(goalSum.pct)}%</span>
+              <span className="num font-display text-[16px]">{Math.round(goalSum.pct)}%</span>
             </Ring>
           </section>
         )}
@@ -265,7 +265,7 @@ export function Stats() {
                       </span>
                       <span className="mt-0.5 block text-[13px] font-medium text-muted-foreground">{fmtDate(last, true)}</span>
                     </span>
-                    <span className={cx('num shrink-0 text-[15px] font-bold', out ? 'text-destructive' : 'text-success')}>
+                    <span className={cx('num font-display shrink-0 text-[15px]', out ? 'text-destructive' : 'text-success')}>
                       {out ? '−' : '+'}
                       {money(amount)}
                     </span>

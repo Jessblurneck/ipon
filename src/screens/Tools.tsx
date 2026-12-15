@@ -109,11 +109,11 @@ export function Calculator() {
                 <div className="mt-4 grid grid-cols-2 divide-x divide-border border-t border-border pt-3">
                   <div className="pr-3">
                     <p className="text-[12px] text-muted-foreground">{t('plan.weekly')}</p>
-                    <p className="num text-[17px] font-bold tracking-tight">{money(plan.weekly)}</p>
+                    <p className="num font-display text-[17px]">{money(plan.weekly)}</p>
                   </div>
                   <div className="pl-4">
                     <p className="text-[12px] text-muted-foreground">{t('plan.monthly')}</p>
-                    <p className="num text-[17px] font-bold tracking-tight">{money(plan.monthly)}</p>
+                    <p className="num font-display text-[17px]">{money(plan.monthly)}</p>
                   </div>
                 </div>
                 <p className="mt-3 text-[13px] text-muted-foreground">{t('calc.remainingBy', { left: money(remaining), date: fmtDate(addDays(new Date(), days), true) })}</p>
@@ -121,7 +121,7 @@ export function Calculator() {
             ) : (
               <>
                 <p className="text-[13px] font-medium text-muted-foreground">{t('calc.reachOn')}</p>
-                <p className="mt-1 text-[30px] leading-9 font-bold tracking-[-0.03em]">{etaDays != null ? fmtDate(addDays(new Date(), etaDays), true) : '—'}</p>
+                <p className="font-display mt-1 text-[30px] leading-9">{etaDays != null ? fmtDate(addDays(new Date(), etaDays), true) : '—'}</p>
                 <p className="mt-1 text-[13px] text-muted-foreground">{etaDays != null ? t('calc.fromToday', { time: humanDays(etaDays), left: money(remaining) }) : t('calc.enterAmount')}</p>
                 {etaDays != null && perDay > 0 && (
                   <div className="mt-3 flex flex-wrap gap-2">

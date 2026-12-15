@@ -140,7 +140,7 @@ export function Profile() {
             </button>
             <input ref={photoRef} type="file" accept="image/*" className="hidden" onChange={onPhoto} tabIndex={-1} aria-hidden="true" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[20px] leading-6 font-bold tracking-[-0.02em]">{s.name || t('settings.saver')}</p>
+              <p className="font-display truncate text-[20px] leading-6">{s.name || t('settings.saver')}</p>
               <p className="mt-0.5 text-[13px] text-muted-foreground">{t('settings.level', { n: lv.level, title: lv.title })}</p>
               {s.avatar && (
                 <button onClick={() => (tap(), setAvatar())} className="press -my-2.5 -ml-2 h-11 rounded-full px-2 text-[13px] font-semibold text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
@@ -164,7 +164,7 @@ export function Profile() {
               [t('settings.goalsDone'), String(s.goals.filter((g) => g.completedAt).length)],
             ].map(([l, v]) => (
               <div key={l} className="flex min-w-0 flex-col gap-0.5 px-3 first:pl-0 last:pr-0">
-                <p className="num text-[17px] font-bold tracking-tight">{v}</p>
+                <p className="num font-display text-[17px]">{v}</p>
                 <p className="text-[12px] leading-4 text-muted-foreground">{l}</p>
               </div>
             ))}

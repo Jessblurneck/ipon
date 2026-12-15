@@ -56,7 +56,7 @@ export function ConfirmDialog() {
     <div className="fixed inset-0 z-[70] grid place-items-center px-6">
       <div className="absolute inset-0 bg-black/45" onClick={() => confirm.resolve(false)} />
       <div className="relative w-full max-w-xs rounded-[24px] border border-border bg-card p-6 shadow-lg">
-        <h3 className="text-[17px] leading-6 font-bold tracking-tight">{confirm.title}</h3>
+        <h3 className="text-[17px] leading-6">{confirm.title}</h3>
         {confirm.message && <p className="mt-1.5 text-[14px] leading-5 text-muted-foreground">{confirm.message}</p>}
         <div className="mt-5 grid grid-cols-2 gap-2">
           <Button variant="outline" onClick={() => confirm.resolve(false)}>
@@ -117,7 +117,7 @@ export function CelebrationOverlay() {
           </svg>
           <Icon name={dep ? 'check' : 'minus'} size={34} stroke={2.4} className={cx('relative', dep ? 'text-[#111113]' : 'text-white')} />
         </span>
-        <p className="num mt-6 text-[34px] leading-[40px] font-semibold tracking-[-0.03em]">{t(dep ? 'cel.saved' : 'cel.withdrawn', { amount: money(c.amount) })}</p>
+        <p className="num font-display mt-6 text-[34px] leading-[40px]">{t(dep ? 'cel.saved' : 'cel.withdrawn', { amount: money(c.amount) })}</p>
         <p className="mt-2 text-[15px] leading-5 font-medium opacity-70">
           <EmojiText text={line} />
         </p>

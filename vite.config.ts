@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -23,8 +22,9 @@ function swPrecache(): Plugin {
       files = Object.keys(bundle).filter((f) => f.startsWith('assets/')).sort();
     },
     closeBundle() {
-      // Precache only what the app itself (index.html) reaches. Files used only by other pages,
-      // such as the font preview (font-preview.html), stay out of the app's offline cache.
+      // Precache only what the app itself (index.html) reaches, following its JS and CSS (so the
+      // font files its stylesheet names are included). Files used only by any other page stay out
+      // of the app's offline cache.
       const reached = new Set<string>();
       const queue = ['index.html'];
       while (queue.length) {
@@ -51,13 +51,4 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), swPrecache()],
   base: './',
   server: { port: 5173 },
-  build: {
-    rollupOptions: {
-      // the app, plus a standalone font preview page with its own fonts (see font-preview.html)
-      input: {
-        index: fileURLToPath(new URL('./index.html', import.meta.url)),
-        'font-preview': fileURLToPath(new URL('./font-preview.html', import.meta.url)),
-      },
-    },
-  },
 });
