@@ -63,7 +63,11 @@ async function handleNavigation(request) {
   const cache = await caches.open(CACHE);
   try {
     const res = await fetch(request);
-    if (cacheable(res)) cache.put(INDEX_URL, res.clone());
+    // Only the app's own page is kept as the offline index; other pages on the site (such as
+    // font-preview.html) must never replace it.
+    const path = new URL(request.url).pathname;
+    const isApp = path === new URL(BASE.href).pathname || path === new URL(INDEX_URL).pathname;
+    if (isApp && cacheable(res)) cache.put(INDEX_URL, res.clone());
     return res;
   } catch {
     return (await cache.match(INDEX_URL)) || (await cache.match(BASE.href)) || Response.error();
