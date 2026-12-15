@@ -9,6 +9,8 @@ import { t } from './i18n';
 export function txFeedback(r: TxResult, s: AppState): string {
   const st = goalStats(r.goal, s.txs);
   const g = r.goal;
+  // a drop into a sealed alkansya: the count and the day it opens, never an amount
+  if (r.sealed && g.seal) return t('alk.fb', { n: r.drops, date: fmtDate(g.seal.opensOn, true) });
   const openFund = isFund(g) && g.target <= 0;
 
   if (r.tx.type === 'withdraw') {

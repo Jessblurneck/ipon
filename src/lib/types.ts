@@ -20,6 +20,15 @@ export interface Goal {
   createdAt: string;
   archived?: boolean;
   completedAt?: string;
+  /**
+   * Alkansya mode: a sealed coin bank with no target (kind stays 'goal'). While it is sealed (no
+   * `brokenAt`) its balance and every drop's amount are hidden everywhere in the app; it opens on
+   * `opensOn` (yyyy-mm-dd) or when broken early. Breaking it sets `brokenAt` and its target to the
+   * total, so it becomes a finished goal.
+   */
+  seal?: { opensOn: string; brokenAt?: string; early?: boolean };
+  /** Optional photo (normal goals only): a JPEG data URL, at most ~600px on the long side and ~100 KB. */
+  photo?: string;
 }
 
 export type TxType = 'deposit' | 'withdraw';
@@ -34,6 +43,11 @@ export interface Tx {
   /** starting balance when a goal was created — excluded from pace & streaks */
   initial?: boolean;
   challengeId?: string;
+  /**
+   * View only, never stored: set by the store on the entries of a sealed alkansya, whose `amount`
+   * the rest of the app then sees as 0 (see `getState` in store.ts).
+   */
+  sealed?: boolean;
 }
 
 export type ChallengeKind = 'weekly' | 'daily';

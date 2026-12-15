@@ -9,7 +9,8 @@ import { IconButton, PageHeader, Ring, Segmented, cx, tap } from '../components/
 import { PlaceBadge, placeById } from '../components/Place';
 import type { Goal } from '../lib/types';
 import { EmojiIcon, EmojiText } from '../components/EmojiIcon';
-import { goalStats, goalsOnly } from '../lib/calc';
+import { goalStats, goalsOnly, sealedGoals } from '../lib/calc';
+import { SealedNote } from '../components/GoalBits';
 
 type Period = 'week' | 'month' | 'year';
 type Flow = 'deposit' | 'withdraw';
@@ -106,7 +107,8 @@ export function Stats() {
     const from = data[0].from;
     const per: Record<string, { amount: number; last: string }> = {};
     for (const x of s.txs) {
-      if (x.initial || x.type !== flow || new Date(x.date) < from) continue;
+      // a sealed alkansya's drops have no amount to rank by: they stay out of this list
+      if (x.initial || x.sealed || x.type !== flow || new Date(x.date) < from) continue;
       const cur = per[x.goalId] ?? { amount: 0, last: x.date };
       cur.amount += x.amount;
       if (x.date > cur.last) cur.last = x.date;
@@ -154,6 +156,7 @@ export function Stats() {
           <p className="text-[14px] font-semibold text-muted-foreground">{out ? t('home.withdrawn') : t('stats.saved')}</p>
           <p className="money-xl">{money(total)}</p>
           <p className="text-[13px] font-medium text-muted-foreground">{range}</p>
+          {!out && <SealedNote n={sealedGoals(s).length} kind="notCounted" className="mt-1 text-muted-foreground" />}
         </div>
 
         {/* period tabs: plain words, the active one in bold ink */}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Sheet } from '../components/Sheet';
 import { Button, Segmented, cx, tap } from '../components/ui';
 import { Icon } from '../components/Icon';
-import { activeGoals, goalStats, suggestedToday } from '../lib/calc';
+import { activeGoals, goalStats, isBroken, isSealed, suggestedToday } from '../lib/calc';
 import { addTx, getState, useApp } from '../lib/store';
 import { celebrate, closeSheet, openSheet, useUI } from '../lib/ui';
 import { currencySymbol, money } from '../lib/format';
@@ -19,7 +19,8 @@ export function QuickSaveSheet() {
   const { sheet } = useUI();
   const open = sheet?.name === 'save';
   const s = useApp();
-  const goals = useMemo(() => activeGoals(s), [s]);
+  // a broken alkansya takes no new drops (its page still offers "Take out")
+  const goals = useMemo(() => activeGoals(s).filter((g) => !isBroken(g)), [s]);
 
   const [kind, setKind] = useState<TxType>('deposit');
   const [goalId, setGoalId] = useState<string>('');
@@ -52,7 +53,11 @@ export function QuickSaveSheet() {
   const effKind: TxType = mode === 'type' ? parsed?.kind ?? 'deposit' : kind;
   const effGoal = mode === 'type' ? parsed?.goal ?? goal : goal;
   const effStats = effGoal ? goalStats(effGoal, s.txs) : null;
-  const overdraw = effKind === 'withdraw' && effStats ? amount > effStats.saved + 0.001 : false;
+  // a sealed alkansya can only be broken, never withdrawn from
+  const sealedOut = effKind === 'withdraw' && !!effGoal && isSealed(effGoal);
+  // a broken alkansya has been opened: it takes no new drops (only "Take out")
+  const brokenIn = effKind === 'deposit' && !!effGoal && isBroken(effGoal);
+  const overdraw = effKind === 'withdraw' && effStats && !sealedOut ? amount > effStats.saved + 0.001 : false;
   const backdate = sheet?.name === 'save' && sheet.date && sheet.date !== dayKey() ? sheet.date : undefined;
   const hasPlan = st && goal && goal.target > 0 && goal.kind !== 'fund';
   // what is still left of today's target for the chosen goal (a quick-amount chip sets it exactly)
@@ -72,7 +77,7 @@ export function QuickSaveSheet() {
   };
 
   const save = () => {
-    if (!effGoal || amount <= 0 || overdraw) return;
+    if (!effGoal || amount <= 0 || overdraw || sealedOut || brokenIn) return;
     let date: string | undefined;
     if (backdate) {
       const d = fromKey(backdate);
@@ -80,8 +85,9 @@ export function QuickSaveSheet() {
       date = d.toISOString();
     }
     const r = addTx({ goalId: effGoal.id, amount, type: effKind, note: note || undefined, date });
-    closeSheet();
+    // not saved (storage full: the app says so): the sheet stays open with the amount still typed
     if (!r) return;
+    closeSheet();
     setTimeout(() => {
       celebrate({
         amount: r.tx.amount,
@@ -120,7 +126,13 @@ export function QuickSaveSheet() {
 
   const [ip, dp] = amt.split('.');
   const display = amt ? Number(ip || '0').toLocaleString('en-US') + (dp !== undefined ? `.${dp}` : '') : '0';
-  const hint = overdraw ? (
+  const hint = sealedOut ? (
+    <span className="text-destructive">{t('alk.withdrawBlocked')}</span>
+  ) : brokenIn ? (
+    <span className="text-destructive">{t('alk.brokenNoDrops')}</span>
+  ) : st && goal && kind === 'deposit' && st.sealed ? (
+    t('alk.dropHint', { n: st.drops + 1 })
+  ) : overdraw ? (
     <span className="text-destructive">{t('save.available', { amount: money(effStats!.saved) })}</span>
   ) : backdate ? (
     t('save.backdate', { date: fmtDate(backdate) })
@@ -321,7 +333,7 @@ export function QuickSaveSheet() {
         </div>
       )}
 
-      <Button size="lg" block variant={effKind === 'withdraw' ? 'danger' : 'primary'} disabled={!effGoal || amount <= 0 || overdraw} onClick={save} className="mt-4 mb-2 h-14 text-[17px]">
+      <Button size="lg" block variant={effKind === 'withdraw' ? 'danger' : 'primary'} disabled={!effGoal || amount <= 0 || overdraw || sealedOut || brokenIn} onClick={save} className="mt-4 mb-2 h-14 text-[17px]">
         {t(effKind === 'withdraw' ? 'common.withdraw' : 'common.save')} {amount > 0 ? money(amount) : ''}
       </Button>
       {open && !getState().txs.length && <p className="pb-2 text-center text-[12px] text-muted-foreground">{t('save.firstBadge')}</p>}

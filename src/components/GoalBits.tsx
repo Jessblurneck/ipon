@@ -1,19 +1,61 @@
 import type { KeyboardEvent } from 'react';
 import type { AppState, Goal, Tx } from '../lib/types';
-import { goalStats, missionGoals, suggestedToday, type GoalStats, type GoalStatus } from '../lib/calc';
+import { daysToOpen, goalStats, isAlkansya, isBroken, isReady, missionGoals, sealProgress, suggestedToday, type GoalStats, type GoalStatus } from '../lib/calc';
 import { money, pctLabel } from '../lib/format';
 import { fmtDate, fmtTime, fromKey, monthShort, relDay } from '../lib/dates';
 import { t, tn, type Key } from '../lib/i18n';
+import { photoBlur } from '../lib/photo';
 import { Bar, Pill, cx, tap } from './ui';
 import { Icon } from './Icon';
 import { EmojiIcon, EmojiText } from './EmojiIcon';
+import { AlkansyaJar } from './Alkansya';
 import { openSheet, push } from '../lib/ui';
 
 /** "Jul 2028" */
 export const monthYear = (d: Date) => `${monthShort(d.getMonth())} ${d.getFullYear()}`;
 
+/**
+ * A goal's photo, blurred by how much is still to save: heavy at 0%, clear at 100% (it sharpens
+ * smoothly as the percent grows). `blur` is the blur at 0% in px; scale it with the photo's size.
+ * Slightly zoomed while blurred, so the soft edge never shows inside its frame.
+ */
+export function GoalPhoto({ src, pct, blur, className, alt = '' }: { src: string; pct: number; blur: number; className?: string; alt?: string }) {
+  const b = photoBlur(pct, blur);
+  return (
+    <span className={cx('goal-photo relative block shrink-0 overflow-hidden bg-muted', className)}>
+      <img src={src} alt={alt} draggable={false} className="h-full w-full object-cover" style={{ filter: b > 0 ? `blur(${b}px)` : undefined, transform: b > 0 ? `scale(${1 + Math.min(0.25, b / 40)})` : undefined }} />
+    </span>
+  );
+}
+
+/**
+ * The goal's mark inside the neutral 40px tile (or any square `size`): the alkansya jar (cracked once
+ * broken), the goal's photo (blurred by `pct`), or its icon.
+ */
+export function GoalGlyph({ goal, pct = 0, size = 20, tile = 40 }: { goal: Goal; pct?: number; size?: number; tile?: number }) {
+  if (isAlkansya(goal)) return <AlkansyaJar size={Math.round(tile * 0.9)} state={isBroken(goal) ? 'broken' : 'sealed'} />;
+  if (goal.photo) return <GoalPhoto src={goal.photo} pct={pct} blur={Math.max(2, tile * 0.14)} className="h-full w-full rounded-[inherit]" />;
+  return <EmojiIcon emoji={goal.emoji} size={size} />;
+}
+
+/** "Sealed · 2 drops": what a sealed alkansya shows wherever an amount would be. */
+export const sealedLabel = (st: GoalStats) => `${t('alk.sealed')} · ${tn('alk.drops', st.drops)}`;
+
+/** A quiet line under a total that leaves sealed alkansyas out ("plus 1 sealed alkansya"). */
+export function SealedNote({ n, kind = 'plus', className }: { n: number; kind?: 'plus' | 'notCounted'; className?: string }) {
+  if (!n) return null;
+  return (
+    <span className={cx('inline-flex items-center gap-1.5 text-[12px] leading-4 font-semibold', className)}>
+      <Icon name="lock" size={12} stroke={2.2} />
+      {tn(kind === 'plus' ? 'alk.plusSealed' : 'alk.notCounted', n)}
+    </span>
+  );
+}
+
 /** Finish line for a goal: "By Jul 2028" when it has a deadline, "~Jul 2028" from the current pace, else "No deadline". */
 export function finishLabel(goal: Goal, st: GoalStats) {
+  if (goal.seal?.brokenAt) return t(goal.seal.early ? 'alk.openedEarlyOn' : 'alk.openedOn', { date: fmtDate(goal.seal.brokenAt) });
+  if (goal.seal) return isReady(goal) ? t('alk.ready') : t('alk.opens', { date: fmtDate(goal.seal.opensOn, true) });
   if (st.done) return goal.completedAt ? t('goal.completedOn', { date: fmtDate(goal.completedAt) }) : t('status.done');
   if (goal.deadline) return t('goal.by', { date: monthYear(fromKey(goal.deadline)) });
   if (st.eta) return t('ui.etaShort', { date: monthYear(st.eta) });
@@ -54,6 +96,8 @@ const open = (g: Goal) => {
  */
 export function GoalRow({ goal, st, detail = false }: { goal: Goal; st: GoalStats; detail?: boolean }) {
   const go = () => open(goal);
+  if (st.sealed) return <AlkansyaRow goal={goal} st={st} detail={detail} />;
+  const broken = isBroken(goal);
   return (
     <div
       role="button"
@@ -65,13 +109,19 @@ export function GoalRow({ goal, st, detail = false }: { goal: Goal; st: GoalStat
     >
       <div className="flex items-baseline justify-between gap-3">
         <span className="flex min-w-0 items-center gap-2">
-          <EmojiIcon emoji={goal.emoji} size={18} className="shrink-0 self-center text-foreground" />
+          {goal.photo ? (
+            <GoalPhoto src={goal.photo} pct={st.pct} blur={4} className="h-7 w-7 self-center rounded-[8px]" />
+          ) : broken ? (
+            <AlkansyaJar size={22} state="broken" className="self-center" />
+          ) : (
+            <EmojiIcon emoji={goal.emoji} size={18} className="shrink-0 self-center text-foreground" />
+          )}
           <span className="truncate text-[15px] font-semibold">
             <EmojiText text={goal.name} />
           </span>
         </span>
         <span className="num shrink-0 text-[13px] text-muted-foreground">
-          {t('common.ofAmount', { saved: money(st.saved), target: money(goal.target, { compact: goal.target >= 100000 }) })}
+          {broken ? money(st.saved) : t('common.ofAmount', { saved: money(st.saved), target: money(goal.target, { compact: goal.target >= 100000 }) })}
         </span>
       </div>
       <Bar pct={st.pct} label={t('wallet.saved', { pct: pctLabel(st.pct) })} />
@@ -96,6 +146,59 @@ export function GoalRow({ goal, st, detail = false }: { goal: Goal; st: GoalStat
           ) : (
             <span className="num text-[12px] font-medium text-muted-foreground">{pctLabel(st.pct)}</span>
           )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A sealed alkansya as a row: the jar, the name, "Sealed · 2 drops" where the amount would be, and a
+ * honey bar for the time to its opening day (time only, never money). With `detail` it also shows
+ * the opening day (or "Ready to open") and the quick "save" button.
+ */
+function AlkansyaRow({ goal, st, detail }: { goal: Goal; st: GoalStats; detail: boolean }) {
+  const go = () => open(goal);
+  const ready = isReady(goal);
+  const days = daysToOpen(goal);
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={`${goal.name}, ${sealedLabel(st)}, ${ready ? t('alk.ready') : tn('alk.opensIn', days)}`}
+      onClick={go}
+      onKeyDown={(e: KeyboardEvent) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), go())}
+      className="press flex cursor-pointer flex-col gap-2.5 px-4 py-3.5 text-left hover:bg-muted/60"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <span className="flex min-w-0 items-center gap-2">
+          <AlkansyaJar size={24} className="-my-1" />
+          <span className="truncate text-[15px] font-semibold">
+            <EmojiText text={goal.name} />
+          </span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1 text-[13px] text-muted-foreground">
+          <Icon name="lock" size={13} stroke={2.2} />
+          {sealedLabel(st)}
+        </span>
+      </div>
+      <Bar pct={sealProgress(goal)} label={ready ? t('alk.ready') : tn('alk.opensIn', days)} />
+      {detail && (
+        <div className="-mt-0.5 flex items-center justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-2 text-[12px] text-muted-foreground">
+            {ready ? <Pill tone="accent">{t('alk.ready')}</Pill> : <span className="truncate">{finishLabel(goal, st)}</span>}
+          </span>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              tap('medium');
+              openSheet({ name: 'save', goalId: goal.id });
+            }}
+            className="press -my-2 flex h-11 shrink-0 items-center gap-1 rounded-full px-1 text-[13px] font-semibold text-foreground"
+            aria-label={`${t('save.title')}: ${goal.name}`}
+          >
+            <Icon name="plus" size={15} /> {t('ui.ipon')}
+          </button>
         </div>
       )}
     </div>
@@ -170,7 +273,7 @@ export function StatusPill({ status }: { status: GoalStatus }) {
 export function EmojiTile({ goal }: { goal: Goal; size?: number }) {
   return (
     <span className="chip h-10 w-10 text-foreground">
-      <EmojiIcon emoji={goal.emoji} size={20} />
+      {isAlkansya(goal) ? <AlkansyaJar size={34} state={isBroken(goal) ? 'broken' : 'sealed'} /> : <EmojiIcon emoji={goal.emoji} size={20} />}
     </span>
   );
 }
@@ -188,7 +291,7 @@ export function GoalCard({ goal, st }: { goal: Goal; st: GoalStats; i?: number }
         {(st.status === 'behind' || st.done) && <StatusPill status={st.status} />}
       </div>
       <div className="mt-3 flex items-baseline justify-between gap-2">
-        <span className="num font-display text-[15px]">{money(st.saved)}</span>
+        <span className="num font-display text-[15px]">{st.sealed ? sealedLabel(st) : money(st.saved)}</span>
         <span className="num text-[13px] text-muted-foreground">{money(goal.target)}</span>
       </div>
       <Bar pct={st.pct} className="mt-2" />
@@ -255,10 +358,18 @@ export function TxRow({ tx, goal, onDelete, showDate = true, showGoal = true }: 
           {fmtTime(tx.date)}
         </p>
       </div>
-      <p className={cx('num font-display shrink-0 text-[15px]', dep ? 'text-foreground' : 'text-destructive')}>
-        {dep ? '+' : '−'}
-        {money(tx.amount)}
-      </p>
+      {tx.sealed ? (
+        // a drop into a sealed alkansya: no amount, ever, until it is broken open
+        <p className="flex shrink-0 items-center gap-1 text-[13px] font-semibold text-muted-foreground">
+          <Icon name="lock" size={13} stroke={2.2} />
+          {t('alk.sealed')}
+        </p>
+      ) : (
+        <p className={cx('num font-display shrink-0 text-[15px]', dep ? 'text-foreground' : 'text-destructive')}>
+          {dep ? '+' : '−'}
+          {money(tx.amount)}
+        </p>
+      )}
       {onDelete && (
         <button aria-label={t('tx.delete')} onClick={onDelete} className="press -mr-2 grid h-11 w-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:text-foreground">
           <Icon name="trash" size={16} />

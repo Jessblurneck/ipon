@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { useApp, pushChat, resolveChat, clearChat, addTx, getState } from '../lib/store';
-import { reply, starters } from '../lib/coach';
+import { useApp, pushChat, resolveChat, clearChat, addTx, getState, maskChatAmounts } from '../lib/store';
+import { blankAmount, reply, starters } from '../lib/coach';
 import { celebrate, confirmDialog } from '../lib/ui';
 import { txFeedback } from '../lib/feedback';
 import { money } from '../lib/format';
 import { Icon } from '../components/Icon';
 import { Rich, cx, tap } from '../components/ui';
-import { activeGoals } from '../lib/calc';
+import { activeGoals, goalStats, isBroken, isSealed } from '../lib/calc';
 import { t } from '../lib/i18n';
 import type { ChatMsg } from '../lib/types';
 import { Hachi, HachiBadge, type HachiMood } from '../components/Hachi';
@@ -48,13 +48,40 @@ export function Coach() {
 
   const confirmAction = (m: ChatMsg) => {
     if (!m.action) return;
-    const r = addTx({ goalId: m.action.goalId, amount: m.action.amount, type: m.action.kind, note: t('coach.note') });
-    resolveChat(m.id, 'done');
-    if (r) {
-      celebrate({ amount: r.tx.amount, kind: r.tx.type, goal: r.goal, beforePct: r.beforePct, afterPct: r.afterPct, milestone: r.milestone, completed: r.completed, message: txFeedback(r, getState()) });
-      setFace(r.tx.type === 'deposit' ? (r.completed || r.milestone ? 'star' : 'cheer') : 'determined');
-      setTimeout(() => pushChat({ role: 'hachi', text: t(r.tx.type === 'deposit' ? 'coach.doneIn' : 'coach.doneOut', { amount: money(r.tx.amount), goal: `${r.goal.emoji} ${r.goal.name}` }) }), 300);
+    const action = m.action;
+    const r = addTx({ goalId: action.goalId, amount: action.amount, type: action.kind, note: t('coach.note') });
+    if (!r) {
+      // nothing was logged: the card says so instead of "Logged", and Hachi says why
+      resolveChat(m.id, 'cancelled');
+      const g = getState().goals.find((x) => x.id === action.goalId);
+      const named = g ? `${g.emoji} **${g.name}**` : '';
+      const why = !g
+        ? t('coach.notSavedGone')
+        : action.kind === 'withdraw' && isSealed(g)
+          ? t('alk.coachNoOut', { goal: named })
+          : action.kind === 'deposit' && isBroken(g)
+            ? t('alk.coachBroken', { goal: named })
+            : action.kind === 'withdraw' && goalStats(g, getState().txs).saved <= 0
+              ? t('coach.empty', { goal: named })
+              : t('coach.notSavedFull');
+      setFace('worried');
+      setTimeout(() => pushChat({ role: 'hachi', text: why }), 300);
+      return;
     }
+    resolveChat(m.id, 'done');
+    celebrate({ amount: r.tx.amount, kind: r.tx.type, goal: r.goal, beforePct: r.beforePct, afterPct: r.afterPct, milestone: r.milestone, completed: r.completed, message: txFeedback(r, getState()) });
+    setFace(r.tx.type === 'deposit' ? (r.completed || r.milestone ? 'star' : 'cheer') : 'determined');
+    if (r.sealed) {
+      // a drop into a sealed alkansya: the amount was only visible while typing, so blank it through
+      // the whole exchange, back to the previous action ("save 500", "which goal for ₱500?", the
+      // chip; at most a few messages), and Hachi's answer never repeats it
+      const chat = getState().chat;
+      const at = chat.findIndex((x) => x.id === m.id);
+      const ids = [m.id];
+      for (let i = at - 1; i >= 0 && i >= at - 8 && !chat[i].action; i--) ids.push(chat[i].id);
+      maskChatAmounts(ids, (text) => blankAmount(text, action.amount));
+      setTimeout(() => pushChat({ role: 'hachi', text: t('alk.coachDone', { n: r.drops, goal: `${r.goal.emoji} ${r.goal.name}` }) }), 300);
+    } else setTimeout(() => pushChat({ role: 'hachi', text: t(r.tx.type === 'deposit' ? 'coach.doneIn' : 'coach.doneOut', { amount: money(r.tx.amount), goal: `${r.goal.emoji} ${r.goal.name}` }) }), 300);
   };
 
   const lastHachi = [...s.chat].reverse().find((m) => m.role === 'hachi');
@@ -175,10 +202,10 @@ function Bubble({ m, onConfirm, onCancel, goalName }: { m: ChatMsg; onConfirm: (
             <p className={cx('text-[13px] font-semibold', m.resolved === 'done' ? 'text-foreground' : 'text-muted-foreground')}>{t(m.resolved === 'done' ? 'coach.logged' : 'coach.cancelled')}</p>
           ) : (
             <div className="flex gap-2">
-              <button onClick={onCancel} className="press h-11 flex-1 rounded-full border border-input bg-card text-[14px] font-semibold hover:bg-muted">
+              <button onClick={onCancel} className="press h-11 flex-1 rounded-full border border-input bg-card text-[14px] btn-label hover:bg-muted">
                 {t('common.cancel')}
               </button>
-              <button onClick={onConfirm} className={cx('press h-11 flex-[1.4] rounded-full text-[14px] font-bold', m.action.kind === 'deposit' ? 'bg-primary text-primary-foreground' : 'bg-destructive text-white')}>
+              <button onClick={onConfirm} className={cx('press h-11 flex-[1.4] rounded-full text-[14px] btn-label', m.action.kind === 'deposit' ? 'bg-primary text-primary-foreground' : 'bg-destructive text-white')}>
                 {t(m.action.kind === 'deposit' ? 'common.save' : 'common.withdraw')} {money(m.action.amount)} <EmojiText text={g.emoji} />
               </button>
             </div>

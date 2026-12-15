@@ -18,6 +18,29 @@ export function goalSaved(goalId: string, txs: Tx[]): number {
   return Math.max(0, s);
 }
 
+// ───────────────────────── alkansya (sealed coin bank) ─────────────────────────
+
+/** Any alkansya, sealed or already broken open. */
+export const isAlkansya = (g: Goal) => !!g.seal;
+/** A sealed alkansya: its balance and its drops' amounts are hidden everywhere. */
+export const isSealed = (g: Goal) => !!g.seal && !g.seal.brokenAt;
+/** An alkansya that has been broken open: a finished goal with its full amount. */
+export const isBroken = (g: Goal) => !!g.seal?.brokenAt;
+/** A sealed alkansya whose opening day has come: it opens with one tap, no confirmations. */
+export const isReady = (g: Goal, now = new Date()) => isSealed(g) && !!g.seal && dayKey(now) >= g.seal.opensOn;
+/** The sealed alkansyas still in use (not archived): the ones a total leaves out. */
+export const sealedGoals = (s: AppState) => s.goals.filter((g) => !g.archived && isSealed(g));
+/** Days until a sealed alkansya opens (0 on and after its opening day). */
+export const daysToOpen = (g: Goal, now = new Date()) => (g.seal ? Math.max(0, diffDays(fromKey(g.seal.opensOn), startOfDay(now))) : 0);
+/** How far a sealed alkansya is from its start to its opening day, 0..100 (time only, never money). */
+export function sealProgress(g: Goal, now = new Date()) {
+  if (!g.seal) return 0;
+  const total = Math.max(1, diffDays(fromKey(g.seal.opensOn), startOfDay(g.createdAt)));
+  return Math.min(100, Math.max(0, (diffDays(startOfDay(now), startOfDay(g.createdAt)) / total) * 100));
+}
+/** Drops (deposits) into a pocket: a count only, which never reveals an amount. */
+export const dropCount = (goalId: string, txs: Tx[]) => txs.filter((t) => t.goalId === goalId && t.type === 'deposit').length;
+
 export type GoalStatus = 'done' | 'ontrack' | 'behind' | 'open' | 'new';
 
 export interface GoalStats {
@@ -36,6 +59,10 @@ export interface GoalStats {
   /** + = ahead of deadline by N days, − = behind */
   aheadDays: number | null;
   savedToday: number;
+  /** a sealed alkansya: show "Sealed" and the drops, never `saved` */
+  sealed: boolean;
+  /** number of deposits ("drops") */
+  drops: number;
 }
 
 export function planFor(remaining: number, days: number) {
@@ -46,9 +73,13 @@ export function planFor(remaining: number, days: number) {
 export function goalStats(goal: Goal, txs: Tx[], now = new Date()): GoalStats {
   const mine = txs.filter((t) => t.goalId === goal.id);
   const saved = Math.max(0, mine.reduce((a, t) => a + signed(t), 0));
-  const remaining = Math.max(0, goal.target - saved);
-  const pct = goal.target > 0 ? Math.min(100, (saved / goal.target) * 100) : 0;
-  const done = goal.target > 0 && remaining < 0.005;
+  const sealed = isSealed(goal);
+  const drops = mine.filter((t) => t.type === 'deposit').length;
+  // a broken alkansya is finished for good, whatever is taken out of it afterwards
+  const broken = isBroken(goal);
+  const remaining = broken ? 0 : Math.max(0, goal.target - saved);
+  const pct = broken ? 100 : goal.target > 0 ? Math.min(100, (saved / goal.target) * 100) : 0;
+  const done = broken || (goal.target > 0 && remaining < 0.005);
   const today = startOfDay(now);
   const todayK = dayKey(now);
 
@@ -61,7 +92,8 @@ export function goalStats(goal: Goal, txs: Tx[], now = new Date()): GoalStats {
   const from = created > windowStart ? created : windowStart;
   const span = Math.max(7, diffDays(today, from) + 1);
   const net = mine.filter((t) => !t.initial && new Date(t.date) >= from).reduce((a, t) => a + signed(t), 0);
-  const pace = net > 0 ? net / span : null;
+  // a sealed alkansya has no pace: a pace is an amount per day
+  const pace = net > 0 && !sealed ? net / span : null;
 
   const eta = done ? null : pace ? addDays(today, Math.ceil(remaining / pace)) : null;
   const dl = goal.deadline ? fromKey(goal.deadline) : null;
@@ -88,7 +120,9 @@ export function goalStats(goal: Goal, txs: Tx[], now = new Date()): GoalStats {
     eta,
     status,
     aheadDays,
-    savedToday,
+    savedToday: sealed ? 0 : savedToday,
+    sealed,
+    drops,
   };
 }
 
@@ -148,7 +182,9 @@ export function totals(s: AppState, now = new Date()) {
   const targetSum = targeted.reduce((a, g) => a + g.target, 0);
   const towardTargets = targeted.reduce((a, g) => a + Math.min(g.target, Math.max(0, byGoal[g.id] ?? 0)), 0);
   const overall = targetSum > 0 ? Math.min(100, (towardTargets / targetSum) * 100) : 0;
-  return { total, thisMonth, lastMonth, today, week, prevWeek, targetSum, towardTargets, overall };
+  // sealed alkansyas are never in these sums (their entries reach the app as 0); say how many are left out
+  const sealedCount = sealedGoals(s).length;
+  return { total, thisMonth, lastMonth, today, week, prevWeek, targetSum, towardTargets, overall, sealedCount };
 }
 
 export function depositDays(txs: Tx[]): Set<string> {

@@ -10,7 +10,7 @@
  * Understands English, Filipino and Taglish; answers in the app language.
  */
 import type { AppState, Goal, LogAction, TxType } from './types';
-import { activeGoals, goalStats, missionGoals, overallPace, planFor, rankGoals, roundUp, streakInfo, totals } from './calc';
+import { activeGoals, goalStats, isBroken, missionGoals, overallPace, planFor, rankGoals, roundUp, streakInfo, totals } from './calc';
 import { addDays, fmtDate, humanDays, monthName } from './dates';
 import { money, pctLabel } from './format';
 import { levelOf } from './achievements';
@@ -46,19 +46,42 @@ export function parseDuration(text: string): { days: number; label: string } | n
   return { days: n * unit, label };
 }
 
+/** One amount as the log parser reads it: ₱1,500 · 1.5k · 300php · p500 · 2 thousand · 3m · 50 */
+const AMOUNT_SRC = String.raw`(?:₱|php\s?|p(?=\d))?\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(k\b|thousand|libo|m\b|million)?`;
+
+function amountValue(num: string, unit?: string): number {
+  let n = parseFloat(num.replace(/,/g, ''));
+  const u = unit?.toLowerCase();
+  if (u === 'k' || u === 'thousand' || u === 'libo') n *= 1000;
+  if (u === 'm' || u === 'million') n *= 1e6;
+  return Math.round(n * 100) / 100;
+}
+
 /** amounts like ₱1,500 · 1.5k · 300php · 2 thousand · 50 */
 export function parseAmounts(text: string): number[] {
   const cleaned = text.toLowerCase().replace(DURATION_RE, ' ');
   const out: number[] = [];
-  const re = /(?:₱|php\s?|p(?=\d))?\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(k\b|thousand|libo|m\b|million)?/g;
+  const re = new RegExp(AMOUNT_SRC, 'g');
   let m: RegExpExecArray | null;
   while ((m = re.exec(cleaned))) {
-    let n = parseFloat(m[1].replace(/,/g, ''));
-    if (m[2] === 'k' || m[2] === 'thousand' || m[2] === 'libo') n *= 1000;
-    if (m[2] === 'm' || m[2] === 'million') n *= 1e6;
-    if (n > 0) out.push(Math.round(n * 100) / 100);
+    const n = amountValue(m[1], m[2]);
+    if (n > 0) out.push(n);
   }
   return out;
+}
+
+/**
+ * Blanks every way of writing this amount in a chat message ("save 2k", "**₱2,000**", "p2000"),
+ * with the same pattern the log parser reads, and leaves other numbers and the spacing alone. Used
+ * after a drop into a sealed alkansya, so the chat never shows what went in.
+ */
+export function blankAmount(text: string, amount: number): string {
+  return text.replace(new RegExp(AMOUNT_SRC, 'gi'), (match, num: string, unit?: string) => {
+    if (amountValue(num, unit) !== Math.round(amount * 100) / 100) return match;
+    const lead = match.match(/^\s*/)![0];
+    const trail = match.match(/\s*$/)![0];
+    return `${lead}•••${trail}`;
+  });
 }
 
 const EMERGENCY_ALIASES = ['emergency', 'ef', 'safety', 'rainy', 'emerg', 'pang-emergency'];
@@ -216,10 +239,15 @@ export function reply(input: string, s: AppState, now = new Date()): CoachReply 
         chips: goals.slice(0, 4).map((g) => t(log.kind === 'deposit' ? 'chip.log' : 'chip.logOut', { amount: log.amount, goal: g.name })),
       };
     const gs = goalStats(log.goal, s.txs, now);
+    const named = `${log.goal.emoji} **${log.goal.name}**`;
+    // a sealed alkansya: nothing comes out, and the answer never repeats the amount going in
+    if (log.kind === 'withdraw' && gs.sealed) return { text: t('alk.coachNoOut', { goal: named }), sound: 'error' };
+    if (log.kind === 'deposit' && isBroken(log.goal)) return { text: t('alk.coachBroken', { goal: named }), sound: 'error' };
     if (log.kind === 'withdraw' && gs.saved <= 0) return { text: t('coach.empty', { goal: `${log.goal.emoji} **${log.goal.name}**` }), sound: 'error' };
     return {
-      text:
-        log.kind === 'deposit'
+      text: gs.sealed
+        ? t('alk.coachConfirm', { goal: named })
+        : log.kind === 'deposit'
           ? t('coach.confirmIn', { amount: money(log.amount), goal: `${log.goal.emoji} **${log.goal.name}**` })
           : t('coach.confirmOut', { amount: money(Math.min(log.amount, gs.saved)), goal: `${log.goal.emoji} **${log.goal.name}**` }),
       action: { kind: log.kind, amount: log.amount, goalId: log.goal.id },
@@ -306,6 +334,7 @@ export function reply(input: string, s: AppState, now = new Date()): CoachReply 
     if (/week|linggo/i.test(lower)) perDay = amounts[0] / 7;
     else if (/month|buwan/i.test(lower)) perDay = amounts[0] / 30;
     const gs = goalStats(g, s.txs, now);
+    if (gs.sealed) return sealedReply(g, gs.drops);
     if (gs.done) return { text: t('coach.alreadyDone', { goal: `${g.emoji} **${g.name}**` }) };
     if (g.target <= 0) return { text: t('coach.noTarget', { goal: `${g.emoji} **${g.name}**` }) };
     const days = Math.ceil(gs.remaining / perDay);
@@ -418,6 +447,7 @@ export function reply(input: string, s: AppState, now = new Date()): CoachReply 
         HOW_ARE_YOU_RE.test(lower) ? t('coach.howAreYou') : '',
         t('coach.hi', { name: first, total: money(tot.total) }),
         st.current ? t('coach.hiStreak', { n: st.current }) : '',
+        tot.sealedCount ? tn('alk.coachPlus', tot.sealedCount) : '',
         st.savedToday ? t('coach.hiLogged') : t('coach.hiNotYet'),
       ].filter(Boolean).join(' '),
       chips: [t('chip.daily'), t('chip.whatCan'), t('chip.month')],
@@ -450,7 +480,7 @@ export function reply(input: string, s: AppState, now = new Date()): CoachReply 
       delta == null
         ? ''
         : ' ' + (delta >= 0 ? t('coach.monthAhead', { last: money(tot.lastMonth), pct: Math.abs(Math.round(delta)) }) : t('coach.monthBehind', { last: money(tot.lastMonth), pct: Math.round((tot.thisMonth / tot.lastMonth) * 100) }));
-    return { text: t('coach.month', { amount: money(tot.thisMonth) }) + cmp + ' ' + t('coach.monthTotal', { total: money(tot.total) }) };
+    return { text: t('coach.month', { amount: money(tot.thisMonth) }) + cmp + ' ' + t('coach.monthTotal', { total: money(tot.total) }) + (tot.sealedCount ? ' ' + tn('alk.coachPlus', tot.sealedCount) : '') };
   }
 
   function help(): CoachReply {
@@ -482,6 +512,7 @@ const planLines = (d: number, w: number, m: number) =>
 function goalPlan(g: Goal, s: AppState, now: Date): CoachReply {
   const gs = goalStats(g, s.txs, now);
   const name = `${g.emoji} **${g.name}**`;
+  if (gs.sealed) return sealedReply(g, gs.drops);
   if (g.target <= 0) return { text: t('coach.noTarget', { goal: name }) };
   if (gs.done) return { text: t('coach.alreadyDone', { goal: name }) };
   if (gs.daily == null)
@@ -495,10 +526,16 @@ function goalPlan(g: Goal, s: AppState, now: Date): CoachReply {
 function goalEta(g: Goal, s: AppState, now: Date): CoachReply {
   const gs = goalStats(g, s.txs, now);
   const name = `${g.emoji} **${g.name}**`;
+  if (gs.sealed) return sealedReply(g, gs.drops);
   if (g.target <= 0) return { text: t('coach.fundBalance', { goal: name, amount: money(gs.saved) }) };
   if (gs.done) return { text: t('coach.funded', { goal: name }) };
   const parts = [t('coach.etaHead', { goal: name, saved: money(gs.saved), target: money(g.target), pct: pctLabel(gs.pct) })];
   parts.push(gs.eta && gs.pace ? t('coach.etaPace', { pace: money(gs.pace), date: fmtDate(gs.eta, true) }) : t('coach.etaNone'));
   if (gs.aheadDays != null) parts.push(gs.aheadDays >= 0 ? t('coach.etaAhead', { time: humanDays(gs.aheadDays) }) : t('coach.etaBehind', { time: humanDays(-gs.aheadDays), daily: money(gs.daily ?? 0) }));
   return { text: parts.join(' '), chips: [t('chip.log', { amount: Math.round(gs.daily ?? 100), goal: g.name }), t('chip.whatIf', { amount: 300, goal: g.name })] };
+}
+
+/** A sealed alkansya: how many drops and when it opens, never an amount. */
+function sealedReply(g: Goal, drops: number): CoachReply {
+  return { text: t('alk.coachSealed', { goal: `${g.emoji} **${g.name}**`, drops: tn('alk.drops', drops), date: fmtDate(g.seal?.opensOn ?? new Date(), true) }) };
 }

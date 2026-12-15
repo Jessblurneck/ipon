@@ -1,19 +1,49 @@
 import type { CSSProperties, KeyboardEvent } from 'react';
 import type { Goal } from '../lib/types';
-import type { GoalStats } from '../lib/calc';
+import { isAlkansya, isBroken, sealProgress, type GoalStats } from '../lib/calc';
 import { money, pctLabel } from '../lib/format';
 import { fmtDate } from '../lib/dates';
-import { t, type Key } from '../lib/i18n';
+import { t, tn, type Key } from '../lib/i18n';
 import { Icon } from './Icon';
 import { EmojiIcon, EmojiText } from './EmojiIcon';
 import { PlaceBadge, placeById, placeName } from './Place';
+import { AlkansyaJar } from './Alkansya';
+import { GoalPhoto, finishLabel } from './GoalBits';
 import { cx, tap } from './ui';
 
 export const MASK = '₱ ••••••';
 
-type CardData = { name: string; emoji: string; color: string; saved: number; target: number; pct: number; deadline?: string; kind: Goal['kind']; where?: string };
+type CardData = {
+  name: string;
+  emoji: string;
+  color: string;
+  saved: number;
+  target: number;
+  pct: number;
+  deadline?: string;
+  kind: Goal['kind'];
+  where?: string;
+  /** a sealed alkansya: shown instead of the balance, with its drops and opening day */
+  sealed?: { drops: number; opens: string; progress: number };
+  /** an alkansya (sealed or broken): the tile shows the jar */
+  jar?: 'sealed' | 'broken';
+  photo?: string;
+};
 
-export const cardData = (g: Goal, st: GoalStats): CardData => ({ name: g.name, emoji: g.emoji, color: g.color, saved: st.saved, target: g.target, pct: st.pct, deadline: g.deadline, kind: g.kind, where: g.where });
+export const cardData = (g: Goal, st: GoalStats): CardData => ({
+  name: g.name,
+  emoji: g.emoji,
+  color: g.color,
+  saved: st.saved,
+  target: g.target,
+  pct: st.pct,
+  deadline: g.deadline,
+  kind: g.kind,
+  where: g.where,
+  sealed: st.sealed ? { drops: st.drops, opens: finishLabel(g, st), progress: sealProgress(g) } : undefined,
+  jar: isAlkansya(g) ? (isBroken(g) ? 'broken' : 'sealed') : undefined,
+  photo: g.photo,
+});
 
 /**
  * Card face per place: a dark brand colour with white text (all pairs pass WCAG AA), or honey with
@@ -147,10 +177,13 @@ export function DeckWalletCard({ data, onClick, onAdd, onMenu, label, masked = f
   const lightFace = face.fg !== '#FFFFFF';
   const kindWord = t(data.kind === 'goal' ? 'wallet.goalCard' : 'wallet.fundCard');
   const sub = place ? `${placeName(place)} · ${kindWord}` : kindWord;
-  const hasTarget = data.target > 0;
+  const sealed = data.sealed;
+  const hasTarget = data.target > 0 || !!sealed;
   const pct = pctLabel(data.pct);
-  const progress = !hasTarget ? t('wallet.noTarget') : masked ? t('wallet.saved', { pct }) : t('wallet.ofTarget', { pct, target: money(data.target) });
-  const when = data.deadline ? t('goal.by', { date: fmtDate(data.deadline, true) }) : t(data.kind === 'goal' ? 'goal.noDeadline' : 'wallet.openFund');
+  const progress = sealed ? tn('alk.drops', sealed.drops) : !hasTarget ? t('wallet.noTarget') : masked ? t('wallet.saved', { pct }) : t('wallet.ofTarget', { pct, target: money(data.target) });
+  const when = sealed ? sealed.opens : data.deadline ? t('goal.by', { date: fmtDate(data.deadline, true) }) : t(data.kind === 'goal' ? 'goal.noDeadline' : 'wallet.openFund');
+  // a sealed alkansya's bar is the time to its opening day, never money
+  const barPct = sealed ? sealed.progress : data.pct;
   const interactive = !!onClick;
   const fab = lightFace ? 'rgb(23 23 26 / 0.1)' : 'rgb(255 255 255 / 0.18)';
   return (
@@ -168,7 +201,15 @@ export function DeckWalletCard({ data, onClick, onAdd, onMenu, label, masked = f
 
       <div className="relative flex items-center gap-3">
         <span className="grid h-[34px] w-[34px] shrink-0 place-items-center overflow-hidden rounded-[11px] bg-white text-[#17171a]" aria-hidden="true">
-          {place ? <PlaceBadge place={place} size={28} /> : <EmojiIcon emoji={data.emoji} size={18} />}
+          {data.jar ? (
+            <AlkansyaJar size={32} state={data.jar} />
+          ) : data.photo ? (
+            <GoalPhoto src={data.photo} pct={data.pct} blur={5} className="h-full w-full" />
+          ) : place ? (
+            <PlaceBadge place={place} size={28} />
+          ) : (
+            <EmojiIcon emoji={data.emoji} size={18} />
+          )}
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="font-display truncate text-[15px] leading-5">
@@ -212,12 +253,20 @@ export function DeckWalletCard({ data, onClick, onAdd, onMenu, label, masked = f
         </span>
       </div>
 
-      <SplitMoney text={masked ? MASK : money(data.saved)} className="num font-display relative truncate text-[30px] leading-[34px]" />
+      {sealed ? (
+        // a sealed alkansya: "Sealed" with a lock where the balance would be (the eye has nothing to hide)
+        <span className="font-display relative flex items-center gap-2 truncate text-[30px] leading-[34px]">
+          <Icon name="lock" size={22} stroke={2.4} />
+          {t('alk.sealed')}
+        </span>
+      ) : (
+        <SplitMoney text={masked ? MASK : money(data.saved)} className="num font-display relative truncate text-[30px] leading-[34px]" />
+      )}
 
       <div className="relative flex flex-col gap-2">
         {hasTarget && (
           <span className="block h-1 overflow-hidden rounded-full" style={{ background: lightFace ? 'rgb(23 23 26 / 0.15)' : 'rgb(255 255 255 / 0.22)' }} aria-hidden="true">
-            <span className="block h-full rounded-full" style={{ width: `${Math.min(100, Math.max(0, data.pct))}%`, background: lightFace ? '#17171A' : '#FFFFFF' }} />
+            <span className="block h-full rounded-full" style={{ width: `${Math.min(100, Math.max(0, barPct))}%`, background: lightFace ? '#17171A' : '#FFFFFF' }} />
           </span>
         )}
         <span className="flex justify-between gap-3 text-[12px] leading-4 font-semibold" style={{ color: face.sub }}>

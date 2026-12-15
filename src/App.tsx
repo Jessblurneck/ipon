@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
-import { useApp, onBadges, getState } from './lib/store';
-import { handleBack, toast, useUI, type Route } from './lib/ui';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useApp, onBadges, onStorageFail, getState } from './lib/store';
+import { getUI, handleBack, toast, useUI, type Route } from './lib/ui';
+import type { Badge } from './lib/achievements';
 import { onBackButton, haptic } from './lib/native';
 import { playSound } from './lib/fx';
 import { t } from './lib/i18n';
 import { TabBar } from './components/TabBar';
 import { Toasts, ConfirmDialog, CelebrationOverlay } from './components/Overlays';
 import { Splash } from './components/Splash';
+import { AlkansyaReveal } from './components/AlkansyaReveal';
 import { Home } from './screens/Home';
 import { Savings, GoalDetail } from './screens/Goals';
 import { FundDetail, FundEditorSheet } from './screens/Funds';
@@ -65,13 +67,37 @@ export default function App() {
   const [booting, setBooting] = useState(true);
   const endBoot = useCallback(() => setBooting(false), []);
 
+  // badges won while an alkansya reveal plays wait until it closes: an amount badge ("₱10,000
+  // saved") must not give the total away before the count-up has shown it
+  const heldBadges = useRef<Badge[]>([]);
+  const showBadges = useCallback((badges: Badge[], delay: number) => {
+    const st = getState().settings;
+    // the bells ring with the first badge toast, after the save sound has finished
+    playSound('badge', st.sound, delay / 1000);
+    void haptic('success', st.haptics);
+    badges.forEach((b, i) => setTimeout(() => toast({ text: t('badge.unlocked', { name: b.title }), sub: b.desc(), icon: b.icon, tone: 'badge' }, 3600), i * 900 + delay));
+  }, []);
+  useEffect(() => {
+    if (ui.reveal || !heldBadges.current.length) return;
+    const held = heldBadges.current;
+    heldBadges.current = [];
+    showBadges(held, 400);
+  }, [ui.reveal, showBadges]);
+
   useEffect(() => {
     onBadges((badges) => {
-      const st = getState().settings;
-      // the bells ring with the first badge toast, after the save sound has finished
-      playSound('badge', st.sound, getState().txs.length ? 1.8 : 0);
-      void haptic('success', st.haptics);
-      badges.forEach((b, i) => setTimeout(() => toast({ text: t('badge.unlocked', { name: b.title }), sub: b.desc(), icon: b.icon, tone: 'badge' }, 3600), i * 900 + (getState().txs.length ? 1800 : 0)));
+      if (getUI().reveal) {
+        heldBadges.current.push(...badges);
+        return;
+      }
+      showBadges(badges, getState().txs.length ? 1800 : 0);
+    });
+    // a save that could not be written (storage full): say so, once for a burst of saves
+    let lastFull = 0;
+    onStorageFail(() => {
+      if (Date.now() - lastFull < 2500) return;
+      lastFull = Date.now();
+      toast({ text: t('storage.full'), sub: t('storage.fullSub'), tone: 'danger' }, 5000);
     });
     let off: (() => void) | undefined;
     void onBackButton(handleBack).then((fn) => (off = fn));
@@ -124,6 +150,7 @@ export default function App() {
           <StatSheet />
           <ChallengeSheet />
           <CelebrationOverlay />
+          <AlkansyaReveal />
           <ConfirmDialog />
           <Toasts />
         </div>

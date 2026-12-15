@@ -492,13 +492,22 @@ html:not([data-vfix-mode='off']) .scroll-contain {
      for standalone figures (hero amounts, stat values, amounts at the end of a row, ring percents).
      h1-h3 get it automatically (an .eyebrow heading stays body text); anything else opts in with
      the font-display utility. Weight and tracking come from here, so display elements carry no
-     font-bold / tracking-* utilities of their own. Body text, labels, captions, inputs, buttons
-     and amounts inside a sentence stay Plus Jakarta Sans. Amounts keep .num (tabular numerals). */
+     font-bold / tracking-* utilities of their own. Body text, labels, captions, inputs and amounts
+     inside a sentence stay Plus Jakarta Sans. Amounts keep .num (tabular numerals). */
   :where(h1, h2, h3):not(.eyebrow),
   .font-display {
     font-family: var(--font-display);
     font-weight: 800;
     letter-spacing: -0.015em;
+  }
+
+  /* Button labels: Nunito too (the shared Button, the ink Save pill and the coach's action buttons),
+     a touch less tracking than a heading at these small sizes. The tab bar, keypad keys, filter and
+     label pills, segmented controls, inputs and the splash wordmark stay Plus Jakarta Sans. */
+  .btn-label {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: -0.005em;
   }
 
   /* Pressable: only a short colour/opacity change, no movement. */
@@ -703,7 +712,10 @@ input[type="range"]::-moz-range-thumb {
 .ink-pill {
   background: var(--primary);
   color: var(--primary-foreground);
-  font-weight: 700;
+  /* a button label: Nunito, like .btn-label (this rule is unlayered, so it says so itself) */
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.005em;
   box-shadow: var(--shadow-honey);
 }
 

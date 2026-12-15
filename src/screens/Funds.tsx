@@ -243,6 +243,7 @@ export function FundEditorSheet() {
       return;
     }
     const g = addGoal({ name, emoji, color, target: tgt, kind, priority: ef ? 1 : 2, initial: init, where });
+    if (!g) return; // storage full: the app has said so, and the sheet keeps what was typed
     closeSheet();
     toast({ text: t('fund.created', { name: `${g.emoji} ${g.name}` }) });
     setTimeout(() => push({ name: 'fund', id: g.id }), 250);
@@ -254,8 +255,8 @@ export function FundEditorSheet() {
     if (!ok) return;
     closeSheet();
     if (getUI().stack.at(-1)?.name === 'fund') back();
-    setTimeout(() => deleteGoal(editing.id), 260);
-    toast({ text: t('fund.deleted') });
+    // "deleted" only once it is stored (a full storage says so itself)
+    setTimeout(() => deleteGoal(editing.id) && toast({ text: t('fund.deleted') }), 260);
   };
 
   return (

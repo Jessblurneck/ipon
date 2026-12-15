@@ -8,6 +8,7 @@ import { closeSheet, useUI, type StatKind } from '../lib/ui';
 import { Sheet } from '../components/Sheet';
 import { AnimatedNumber } from '../components/ui';
 import { Icon, type IconName } from '../components/Icon';
+import { SealedNote } from '../components/GoalBits';
 import { AreaChart, FlowBars, WeekBars } from '../components/Charts';
 import { DayHoneycomb } from '../components/Hex';
 
@@ -63,6 +64,7 @@ export function StatSheet() {
         <AnimatedNumber value={value} format={format} className="money-xl block" />
         <p className="mt-1 text-[15px] font-semibold">{t(m.unit)}</p>
         <p className="text-[15px] leading-[22px] text-muted-foreground">{body}</p>
+        {kind !== 'streak' && <SealedNote n={tot.sealedCount} kind="notCounted" className="mt-1 text-muted-foreground" />}
         <div className="card mt-4 p-4">
           <p className="eyebrow mb-3 flex items-center gap-1.5">
             <Icon name={m.icon} size={15} /> {t(m.chart)}

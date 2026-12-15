@@ -40,7 +40,7 @@ export function Button({ variant = 'primary', size = 'md', icon, children, class
         tap();
         onClick?.(e);
       }}
-      className={cx('press inline-flex items-center justify-center rounded-full font-semibold whitespace-nowrap disabled:opacity-45 disabled:pointer-events-none', v[variant], s, block && 'w-full', className)}
+      className={cx('press inline-flex items-center justify-center rounded-full btn-label whitespace-nowrap disabled:opacity-45 disabled:pointer-events-none', v[variant], s, block && 'w-full', className)}
     >
       {icon && <Icon name={icon} size={18} />}
       {children}

@@ -9,12 +9,17 @@ import { PlaceBadge, placeById, placeName } from './Place';
 import { tap } from './ui';
 import '../styles/pocket.css';
 
-export type PocketAccount = { g: Goal; saved: number };
+/** One account card in the pocket. `label` replaces the balance (a sealed alkansya shows "Sealed", never an amount). */
+export type PocketAccount = { g: Goal; saved: number; label?: string };
 
 /** What the wallet's front shows: the total, this month's change, and where a tap on it goes. */
 export type PocketSummary = {
   /** "Total savings" */
   label: string;
+  /** a short note after the label: the sealed alkansyas the total leaves out ("+1 sealed") */
+  note?: string;
+  /** the same note in full words, for the screen reader */
+  noteFull?: string;
   /** the figure as shown (it may count up and dim its cents) */
   figure: ReactNode;
   /** the figure as plain text, for its length and the screen reader */
@@ -252,7 +257,7 @@ export function WalletPocket({ accounts, onOpenAccount, summary }: { accounts: P
 
       {/* the cards, clipped to the pocket's bottom so a sunk card never shows below it */}
       <div className="pocket-cards">
-        {accounts.map(({ g, saved }, i) => {
+        {accounts.map(({ g, saved, label }, i) => {
           const place = placeById(g.where);
           const name = place ? placeName(place) : g.name;
           const f = face(g);
@@ -269,7 +274,7 @@ export function WalletPocket({ accounts, onOpenAccount, summary }: { accounts: P
               }}
               className="pocket-card"
               style={{ bottom: height - i * STRIP - CARD_H, height: CARD_H, zIndex: i + 1, background: f.background, color: f.color, transform: pose(rest(i, hidden), 0), '--card-glow': f.glow } as CSSProperties}
-              aria-label={[name, name === g.name ? '' : g.name, shown ? '' : money(saved)].filter(Boolean).join(', ')}
+              aria-label={[name, name === g.name ? '' : g.name, label ?? (shown ? '' : money(saved))].filter(Boolean).join(', ')}
             >
               <span className="pocket-card-ring" aria-hidden="true" />
               <span className="pocket-card-row">
@@ -284,7 +289,7 @@ export function WalletPocket({ accounts, onOpenAccount, summary }: { accounts: P
                   <EmojiText text={name} />
                 </span>
                 <span className="pocket-swap pocket-card-amt num" aria-hidden="true">
-                  <span className="pocket-real">{money(saved)}</span>
+                  <span className="pocket-real">{label ?? money(saved)}</span>
                   <span className="pocket-mask">••••••</span>
                 </span>
               </span>
@@ -360,9 +365,12 @@ export function WalletPocket({ accounts, onOpenAccount, summary }: { accounts: P
                 summary.onOpen();
               }}
               className="pocket-total"
-              aria-label={`${summary.label}: ${hidden ? '••••••' : summary.text}`}
+              aria-label={`${summary.label}: ${hidden ? '••••••' : summary.text}${summary.note ? `, ${summary.noteFull ?? summary.note}` : ''}`}
             >
-              <span className="pocket-total-label">{summary.label}</span>
+              <span className="pocket-total-label">
+                {summary.label}
+                {summary.note && <span className="pocket-total-note"> · {summary.note}</span>}
+              </span>
               <span className="pocket-swap pocket-total-fig num" aria-hidden="true" style={{ fontSize: figSize(summary.text) }}>
                 <span className="pocket-real">{summary.figure}</span>
                 <span className="pocket-mask">

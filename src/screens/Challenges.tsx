@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useApp, addChallenge, deleteChallenge, toggleChallengeCell, cellAmount, toggleNoSpend, getState } from '../lib/store';
-import { activeGoals } from '../lib/calc';
+import { activeGoals, isAlkansya } from '../lib/calc';
 import { addDays, dayKey, diffDays, fromKey, startOfDay, weekdayShort } from '../lib/dates';
 import { currencySymbol, money, parseAmount } from '../lib/format';
 import { t, tn, type Key } from '../lib/i18n';
@@ -182,7 +182,8 @@ export function ChallengeSheet() {
   const s = useApp();
   const open = sheet?.name === 'challenge';
   const tpl = TEMPLATES.find((x) => sheet?.name === 'challenge' && x.key === sheet.template) ?? TEMPLATES[0];
-  const goals = activeGoals(s);
+  // a challenge's cells are amounts, so it can never be linked to an alkansya (it would show what went in)
+  const goals = activeGoals(s).filter((g) => !isAlkansya(g));
   const [base, setBase] = useState('');
   const [count, setCount] = useState('');
   const [title, setTitle] = useState('');

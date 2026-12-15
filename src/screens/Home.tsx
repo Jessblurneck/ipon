@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../lib/store";
 import {
+  daysToOpen,
   fundsOnly,
   goalStats,
   goalsOnly,
+  isAlkansya,
+  isReady,
+  sealProgress,
   streakInfo,
   totals,
 } from "../lib/calc";
@@ -20,7 +24,7 @@ import { t, tn } from "../lib/i18n";
 import { openSheet, push, setSavingsView, setTab } from "../lib/ui";
 import { Avatar, Ring, cx, tap } from "../components/ui";
 import { Icon } from "../components/Icon";
-import { todayFocus } from "../components/GoalBits";
+import { GoalGlyph, finishLabel, sealedLabel, todayFocus } from "../components/GoalBits";
 import { Hachi, type HachiMood } from "../components/Hachi";
 import { HiveCell } from "../components/Hive";
 import { SplitMoney } from "../components/WalletCard";
@@ -106,7 +110,7 @@ export function Home() {
       .map((x, i) => ({ ...x, i }))
       .sort((a, b) => groupRank(a.g.where) - groupRank(b.g.where) || a.i - b.i)
       .slice(0, 3)
-      .map(({ g, st }) => ({ g, saved: st.saved }));
+      .map(({ g, st }) => ({ g, saved: st.saved, label: st.sealed ? t("alk.sealed") : undefined }));
   }, [s]);
 
   const { focus, focusLeft, allDone } = today;
@@ -239,6 +243,8 @@ export function Home() {
           }
           summary={{
             label: t("home.total"),
+            note: tot.sealedCount ? tn("alk.plusSealedShort", tot.sealedCount) : undefined,
+            noteFull: tot.sealedCount ? tn("alk.plusSealed", tot.sealedCount) : undefined,
             text: totalText,
             figure: (
               <>
@@ -478,26 +484,44 @@ export function Home() {
                 )
               )}
               className="press flex h-[72px] w-full items-center gap-3.5 px-4 text-left"
-              aria-label={`${g.name}, ${pctLabel(gs.pct)}`}
+              aria-label={
+                gs.sealed
+                  ? `${g.name}, ${sealedLabel(gs)}, ${isReady(g) ? t("alk.ready") : tn("alk.opensIn", daysToOpen(g))}`
+                  : `${g.name}, ${pctLabel(gs.pct)}`
+              }
             >
-              <span className="chip h-10 w-10 text-foreground">
-                <EmojiIcon emoji={g.emoji} size={20} />
+              <span className="chip h-10 w-10 overflow-hidden text-foreground">
+                <GoalGlyph goal={g} pct={gs.pct} />
               </span>
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-[15px] leading-[20px] font-bold">
                   <EmojiText text={g.name} />
                 </span>
-                <span className="num mt-0.5 truncate text-[13px] leading-[18px] font-medium text-muted-foreground">
-                  {t("wallet.toGo", {
-                    amount: money(Math.max(0, g.target - gs.saved)),
-                  })}
+                <span className={cx("num mt-0.5 truncate text-[13px] leading-[18px] font-medium", gs.sealed && isReady(g) ? "font-semibold text-honey-ink" : "text-muted-foreground")}>
+                  {gs.sealed
+                    ? // past its opening day: say so in words, so the user knows to tap it
+                      isReady(g)
+                      ? t("alk.readyTap")
+                      : sealedLabel(gs)
+                    : isAlkansya(g)
+                      ? finishLabel(g, gs)
+                      : t("wallet.toGo", {
+                          amount: money(Math.max(0, g.target - gs.saved)),
+                        })}
                 </span>
               </span>
-              <Ring pct={gs.pct} size={44} stroke={4} color="var(--honey)">
-                <span className="num font-display text-[11px]">
-                  {pctLabel(gs.pct)}
-                </span>
-              </Ring>
+              {gs.sealed ? (
+                // a sealed alkansya: the ring is the time to its opening day, a lock in the middle
+                <Ring pct={sealProgress(g)} size={44} stroke={4} color="var(--honey)">
+                  <Icon name="lock" size={15} stroke={2.2} />
+                </Ring>
+              ) : (
+                <Ring pct={gs.pct} size={44} stroke={4} color="var(--honey)">
+                  <span className="num font-display text-[11px]">
+                    {pctLabel(gs.pct)}
+                  </span>
+                </Ring>
+              )}
             </button>
           ))}
           {!goals.length && (

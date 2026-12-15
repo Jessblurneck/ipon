@@ -4,7 +4,7 @@ import { BADGES, levelOf } from '../lib/achievements';
 import { streakInfo, totals } from '../lib/calc';
 import { money } from '../lib/format';
 import { fmtClock, fmtDate } from '../lib/dates';
-import { LANGS, t } from '../lib/i18n';
+import { LANGS, t, tn } from '../lib/i18n';
 import { cancelReminder, isNative, saveFile, scheduleReminder } from '../lib/native';
 import { confirmDialog, push, setTab, toast } from '../lib/ui';
 import { Avatar, Bar, PageHeader, Segmented, Toggle, cx, tap } from '../components/ui';
@@ -92,7 +92,7 @@ export function Profile() {
     const rows = [[t('csv.date'), t('csv.time'), t('csv.pocket'), t('csv.type'), t('csv.amount'), t('csv.note')]];
     for (const tx of [...s.txs].sort((a, b) => a.date.localeCompare(b.date))) {
       const d = new Date(tx.date);
-      rows.push([d.toLocaleDateString('en-CA'), d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), pocket(tx.goalId), t(tx.type === 'deposit' ? 'csv.in' : 'csv.out'), String(tx.amount), tx.initial ? t('tx.starting') : tx.note ?? '']);
+      rows.push([d.toLocaleDateString('en-CA'), d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), pocket(tx.goalId), t(tx.type === 'deposit' ? 'csv.in' : 'csv.out'), tx.sealed ? t('alk.sealed') : String(tx.amount), tx.initial ? t('tx.starting') : tx.note ?? '']);
     }
     void saveFile(`ipon-history-${new Date().toISOString().slice(0, 10)}.csv`, rows.map((r) => r.map(esc).join(',')).join('\n'), 'text/csv');
     toast({ text: t('settings.exported'), sub: t('settings.exportedSub', { n: s.txs.length }) });
@@ -162,9 +162,18 @@ export function Profile() {
               [t('settings.totalSaved'), money(tot.total, { compact: true })],
               [t('settings.bestStreak'), `${st.best}`],
               [t('settings.goalsDone'), String(s.goals.filter((g) => g.completedAt).length)],
-            ].map(([l, v]) => (
+            ].map(([l, v], i) => (
               <div key={l} className="flex min-w-0 flex-col gap-0.5 px-3 first:pl-0 last:pr-0">
-                <p className="num font-display text-[17px]">{v}</p>
+                <p className="num font-display flex items-center gap-1 text-[17px]">
+                  {v}
+                  {/* the total leaves sealed alkansyas out: a lock says so (and the words, for screen readers) */}
+                  {i === 0 && tot.sealedCount > 0 && (
+                    <span title={tn('alk.plusSealed', tot.sealedCount)} className="inline-flex text-muted-foreground">
+                      <Icon name="lock" size={13} stroke={2.4} />
+                      <span className="sr-only">{tn('alk.plusSealed', tot.sealedCount)}</span>
+                    </span>
+                  )}
+                </p>
                 <p className="text-[12px] leading-4 text-muted-foreground">{l}</p>
               </div>
             ))}
@@ -308,8 +317,8 @@ export function Profile() {
               e.target.value = '';
               if (!f) return;
               if (!(await confirmDialog({ title: t('settings.restoreTitle'), message: t('settings.restoreBody'), confirm: t('settings.restoreBtn'), danger: true }))) return;
-              const ok = importBackup(await f.text());
-              toast(ok ? { text: t('settings.restored') } : { text: t('settings.badFile'), tone: 'danger' });
+              const res = importBackup(await f.text());
+              toast(res === 'ok' ? { text: t('settings.restored') } : res === 'full' ? { text: t('settings.restoreFull'), sub: t('settings.restoreFullSub'), tone: 'danger' } : { text: t('settings.badFile'), tone: 'danger' });
             }}
           />
           <Row

@@ -1,0 +1,135 @@
+/* The alkansya jar (src/components/Alkansya.tsx) and its reveal (src/components/AlkansyaReveal.tsx).
+   Transforms are in the jar's own units (the bee's 108-unit grid); each moving group sits at its
+   pivot, as Hachi's wings do. Every animation is off under prefers-reduced-motion: the broken jar
+   is then simply drawn at rest. */
+
+/* the broken jar at rest: the halves lean apart on their feet, the coins lie in front */
+.alk .alk-half-l {
+  transform: translate(-6px, 0) rotate(-17deg);
+}
+.alk .alk-half-r {
+  transform: translate(6px, 0) rotate(17deg);
+}
+.alk .alk-coin {
+  transform: translate(var(--px), var(--py));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* cracking: a hard shake that builds, then the crack runs down the jar */
+  .alk[data-state="cracking"] .alk-shake {
+    animation: alk-shake 0.9s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  }
+  .alk[data-state="cracking"] .alk-crack-line {
+    stroke-dasharray: 100;
+    stroke-dashoffset: 100;
+    animation: alk-crack 0.38s 0.62s ease-in forwards;
+  }
+  /* the reveal: the halves fall open and the coins fly up out of the jar and land in a pile */
+  .alk-animate .alk-half-l {
+    animation: alk-half-l 0.7s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+  }
+  .alk-animate .alk-half-r {
+    animation: alk-half-r 0.7s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+  }
+  .alk-animate .alk-coin {
+    animation: alk-coin 1.05s var(--d) cubic-bezier(0.3, 0.6, 0.4, 1) both;
+  }
+}
+
+@keyframes alk-shake {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  10% {
+    transform: rotate(-3deg);
+  }
+  20% {
+    transform: rotate(3deg);
+  }
+  30% {
+    transform: rotate(-5deg);
+  }
+  40% {
+    transform: rotate(5deg);
+  }
+  50% {
+    transform: rotate(-7deg);
+  }
+  60% {
+    transform: rotate(7deg);
+  }
+  70% {
+    transform: rotate(-8deg) translateY(-2px);
+  }
+  80% {
+    transform: rotate(6deg);
+  }
+  90% {
+    transform: rotate(-3deg);
+  }
+}
+@keyframes alk-crack {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes alk-half-l {
+  from {
+    transform: translate(0, 0) rotate(0);
+  }
+  to {
+    transform: translate(-6px, 0) rotate(-17deg);
+  }
+}
+@keyframes alk-half-r {
+  from {
+    transform: translate(0, 0) rotate(0);
+  }
+  to {
+    transform: translate(6px, 0) rotate(17deg);
+  }
+}
+@keyframes alk-coin {
+  0% {
+    opacity: 0;
+    transform: translate(0, -12px) scale(0.4) rotate(0);
+  }
+  12% {
+    opacity: 1;
+  }
+  45% {
+    transform: translate(var(--mx), var(--my)) scale(1.05) rotate(var(--rot));
+  }
+  100% {
+    opacity: 1;
+    transform: translate(var(--px), var(--py)) scale(1) rotate(0);
+  }
+}
+
+/* the reveal overlay: the figure, the lines and Hachi rise in once the jar is open */
+@media (prefers-reduced-motion: no-preference) {
+  .alk-rise {
+    animation: alk-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+@keyframes alk-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* a goal photo: sharpens as the goal fills (the blur is set inline from the percent saved) */
+.goal-photo img {
+  transition: filter 0.6s ease, transform 0.6s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .goal-photo img {
+    transition: none;
+  }
+}

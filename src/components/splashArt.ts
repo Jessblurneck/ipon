@@ -404,3 +404,28 @@ export const FACE = {
 };
 /** The head without its smile (headSet draws the smile last), for faces with another mouth. */
 export const HEAD_NO_SMILE = BEE.head[0].slice(0, -1);
+
+// ---------- the pen, for other art in the same line ----------
+
+/**
+ * The same brush for other hand-drawn art that has to match the bee (the alkansya jar in
+ * src/components/Alkansya.tsx): smooth fills, jittered centre lines and tapered ink ribbons. Callers
+ * use their own seed names, so nothing drawn above changes.
+ */
+export const PEN = {
+  /** a filled shape */
+  fill: P,
+  /** a smooth path through the points */
+  path: crPath,
+  /** points along a smooth curve through the control points */
+  sample: crSample,
+  /** a slightly lumpy ellipse as points */
+  blob: (name: string, cx: number, cy: number, rx: number, ry: number, n: number, jit: number, rot = 0) => blobPts(S(name, 0), cx, cy, rx, ry, n, jit, rot),
+  /** a pen going once round an ellipse (and a little more), as points */
+  loop: (name: string, cx: number, cy: number, rx: number, ry: number, a0: number, sweep: number, n: number, jit: number, drift: number) => loopPts(S(name, 0), cx, cy, rx, ry, a0, sweep, n, jit, drift),
+  /** a variable-width ink line along the points */
+  ribbon: (name: string, pts: Pt[], w: number, color = INK) => rib(jitterLine(pts, S(name + 'j', 0), 0.3), w, S(name + 'w', 0), color),
+  /** a variable-width line through control points */
+  line: (name: string, ctrl: Pt[], n: number, w: number, color = INK, jit = 0.35) => line(name, 0, ctrl, n, w, color, jit),
+  ellipse,
+};

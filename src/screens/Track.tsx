@@ -8,7 +8,7 @@ import { closeSheet, openSheet, push, useUI } from '../lib/ui';
 import { Button, PageHeader, ScreenTitle, Segmented, Toggle, cx, tap } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { EmojiTile, TxRow, todayFocus } from '../components/GoalBits';
+import { EmojiTile, SealedNote, TxRow, todayFocus } from '../components/GoalBits';
 import { HistoryList } from './Goals';
 import { EmojiText } from '../components/EmojiIcon';
 import { Hachi } from '../components/Hachi';
@@ -338,6 +338,8 @@ export function History() {
           <span className="num flex items-center gap-1.5 text-destructive">
             <Icon name="arrowOut" size={14} /> {money(sumOut)}
           </span>
+          {/* drops into a sealed alkansya are listed, but never in these sums */}
+          <SealedNote n={new Set(txs.filter((x) => x.sealed).map((x) => x.goalId)).size} kind="notCounted" className="min-w-0 text-muted-foreground" />
         </div>
         <HistoryList txs={txs} showGoal={!pocket} />
       </div>
@@ -359,6 +361,7 @@ export function DaySheet() {
         <div className="flex flex-col gap-1">
           <p className="text-[13px] font-medium text-muted-foreground">{t('day.net')}</p>
           <p className={cx('money-xl', net < 0 && 'text-destructive')}>{money(net, { sign: net > 0 })}</p>
+          <SealedNote n={new Set(items.filter((x) => x.sealed).map((x) => x.goalId)).size} kind="notCounted" className="text-muted-foreground" />
         </div>
         {items.length ? (
           <div className="list-card">

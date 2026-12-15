@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import type { AppState, Challenge, ChatMsg, Goal, Settings, Tx, TxType } from './types';
-import { goalStats } from './calc';
+import { dropCount, goalSaved, goalStats, isBroken, isSealed } from './calc';
 import { newlyUnlocked, type Badge } from './achievements';
 import { round2, setCurrency, uid } from './format';
-import { addDays, dayKey, startOfDay } from './dates';
+import { addDays, dayKey, diffDays, startOfDay } from './dates';
 import { setLang, t } from './i18n';
 
 const KEY = 'ipon:v1';
@@ -38,6 +38,30 @@ function initial(): AppState {
   };
 }
 
+const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Safe defaults for fields added after 1.0 (data saved before them simply lacks them): a goal photo
+ * must be an image data URL, an alkansya seal needs a valid opening day (an alkansya never has a
+ * photo), and the view-only `sealed` flag is never kept on an entry.
+ */
+function cleanGoals(goals: Goal[]): Goal[] {
+  return goals.map((g) => {
+    if (!g || typeof g !== 'object') return g;
+    const out = { ...g };
+    if (out.seal && (typeof out.seal !== 'object' || typeof out.seal.opensOn !== 'string' || !DAY_KEY_RE.test(out.seal.opensOn))) delete out.seal;
+    if (out.photo !== undefined && (typeof out.photo !== 'string' || !out.photo.startsWith('data:image/') || out.seal)) delete out.photo;
+    return out;
+  });
+}
+function cleanTxs(txs: Tx[]): Tx[] {
+  return txs.map((x) => {
+    if (!x || typeof x !== 'object' || !('sealed' in x)) return x;
+    const { sealed: _drop, ...rest } = x;
+    return rest;
+  });
+}
+
 function load(): AppState {
   try {
     const raw = localStorage.getItem(KEY);
@@ -45,7 +69,14 @@ function load(): AppState {
       const p = JSON.parse(raw) as AppState;
       // The coach was called Yani before 1.2; keep old chat history readable.
       const chat = (p.chat ?? []).map((m) => ((m.role as string) === 'yani' ? { ...m, role: 'hachi' as const } : m));
-      return { ...initial(), ...p, chat, settings: { ...defaultSettings, ...p.settings, reminder: { ...defaultSettings.reminder, ...p.settings?.reminder } } };
+      return {
+        ...initial(),
+        ...p,
+        goals: cleanGoals(p.goals ?? []),
+        txs: cleanTxs(p.txs ?? []),
+        chat,
+        settings: { ...defaultSettings, ...p.settings, reminder: { ...defaultSettings.reminder, ...p.settings?.reminder } },
+      };
     }
   } catch {
     /* corrupted storage: start fresh */
@@ -58,10 +89,38 @@ setCurrency(state.settings.currency);
 setLang(state.settings.language);
 const listeners = new Set<() => void>();
 let badgeListener: ((b: Badge[]) => void) | null = null;
+let storageListener: (() => void) | null = null;
+/** Biggest the stored state may grow to (characters of JSON) when a goal photo is added: browsers
+    give about 5 MB, so this leaves room for the ordinary saves that come after. */
+const PHOTO_ROOM = 3_500_000;
 
-export const getState = () => state;
+/**
+ * The state as the rest of the app sees it. A sealed alkansya's entries keep their date, type and
+ * note but read as 0 and carry `sealed: true`, so no total, chart, list, coach reply, badge or
+ * subtraction anywhere can reveal what is inside. Only the store itself (breakAlkansya, the
+ * backup export) reads the real amounts.
+ */
+function mask(s: AppState): AppState {
+  const ids = new Set(s.goals.filter(isSealed).map((g) => g.id));
+  if (!ids.size) return s;
+  return { ...s, txs: s.txs.map((x) => (ids.has(x.goalId) ? { ...x, amount: 0, sealed: true } : x)) };
+}
+let maskedFor: AppState | null = null;
+let masked: AppState = state;
+
+export const getState = (): AppState => {
+  if (maskedFor !== state) {
+    maskedFor = state;
+    masked = mask(state);
+  }
+  return masked;
+};
 export const onBadges = (fn: (b: Badge[]) => void) => {
   badgeListener = fn;
+};
+/** Called whenever a save could not be written (storage full): the app says so. */
+export const onStorageFail = (fn: () => void) => {
+  storageListener = fn;
 };
 
 function subscribe(l: () => void) {
@@ -69,30 +128,43 @@ function subscribe(l: () => void) {
   return () => listeners.delete(l);
 }
 
-function commit(next: AppState) {
-  state = next;
-  setCurrency(next.settings.currency);
-  setLang(next.settings.language);
+/**
+ * Saves the state. Returns false when storage refused it (full, or private mode), and tells the app
+ * so it can say this was not saved. With `strict` (everything that moves money, goals and photos),
+ * a refused save changes nothing, so the app never shows money that is not stored; otherwise (chat,
+ * settings, small marks) the app keeps the change in memory as before.
+ */
+function commit(next: AppState, strict = false): boolean {
+  let ok = true;
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
   } catch {
     /* storage full / private mode */
+    ok = false;
+    storageListener?.();
+    if (strict) return false;
   }
+  state = next;
+  setCurrency(next.settings.currency);
+  setLang(next.settings.language);
   listeners.forEach((l) => l());
+  return ok;
 }
 
-function set(fn: (s: AppState) => AppState) {
+function set(fn: (s: AppState) => AppState, strict = false): boolean {
   let next = fn(state);
   let unlocked: Badge[] = [];
   if (next.onboarded) {
-    unlocked = newlyUnlocked(next);
+    // badges read the masked view, so a sealed alkansya can never unlock an amount badge
+    unlocked = newlyUnlocked(mask(next));
     if (unlocked.length) {
       const now = new Date().toISOString();
       next = { ...next, badges: { ...next.badges, ...Object.fromEntries(unlocked.map((b) => [b.id, now])) } };
     }
   }
-  commit(next);
-  if (unlocked.length) setTimeout(() => badgeListener?.(unlocked), 50);
+  const ok = commit(next, strict);
+  if ((ok || !strict) && unlocked.length) setTimeout(() => badgeListener?.(unlocked), 50);
+  return ok;
 }
 
 export function useApp(): AppState {
@@ -129,41 +201,106 @@ export interface NewGoal {
   priority?: Goal['priority'];
   initial?: number;
   where?: string;
+  /** makes the goal a sealed alkansya that opens on this day (no target, no starting balance) */
+  seal?: { opensOn: string };
 }
 
-export function addGoal(g: NewGoal): Goal {
+/** Adds a goal (and its starting balance). Returns null when it could not be stored (storage full). */
+export function addGoal(g: NewGoal): Goal | null {
+  const sealed = !!g.seal;
   const goal: Goal = {
     id: uid(),
-    name: g.name.trim() || t(g.kind && g.kind !== 'goal' ? 'fund.defaultName' : 'goal.defaultName'),
+    name: g.name.trim() || t(sealed ? 'alk.defaultName' : g.kind && g.kind !== 'goal' ? 'fund.defaultName' : 'goal.defaultName'),
     emoji: g.emoji,
     color: g.color,
-    target: round2(Math.max(0, g.target)),
-    deadline: g.deadline,
-    kind: g.kind ?? 'goal',
+    target: sealed ? 0 : round2(Math.max(0, g.target)),
+    deadline: sealed ? undefined : g.deadline,
+    kind: sealed ? 'goal' : g.kind ?? 'goal',
     priority: g.priority ?? 2,
     where: g.where,
     createdAt: new Date().toISOString(),
+    ...(g.seal ? { seal: { opensOn: g.seal.opensOn } } : {}),
   };
-  set((s) => {
+  const ok = set((s) => {
     const txs = [...s.txs];
-    if (g.initial && g.initial > 0)
+    if (!sealed && g.initial && g.initial > 0)
       txs.push({ id: uid(), goalId: goal.id, amount: round2(g.initial), type: 'deposit', date: new Date().toISOString(), initial: true });
     return syncCompletion({ ...s, goals: [...s.goals, goal], txs });
-  });
-  return goal;
+  }, true);
+  return ok ? goal : null;
 }
 
 export function updateGoal(id: string, patch: Partial<Goal>) {
   set((s) => syncCompletion({ ...s, goals: s.goals.map((g) => (g.id === id ? { ...g, ...patch } : g)) }));
 }
 
-export function deleteGoal(id: string) {
-  set((s) => ({
-    ...s,
-    goals: s.goals.filter((g) => g.id !== id),
-    txs: s.txs.filter((t) => t.goalId !== id),
-    challenges: s.challenges.map((c) => (c.goalId === id ? { ...c, goalId: undefined } : c)),
-  }));
+/**
+ * Sets a goal's photo (a data URL from lib/photo), or removes it when given nothing. Returns false
+ * when it could not be stored (storage full): nothing changes then, so no saved data is lost.
+ * A sealed or broken alkansya never takes a photo.
+ */
+export function setGoalPhoto(id: string, photo?: string): boolean {
+  const goal = state.goals.find((g) => g.id === id);
+  if (!goal || (photo && goal.seal)) return false;
+  const apply = (s: AppState): AppState => ({ ...s, goals: s.goals.map((g) => (g.id === id ? { ...g, photo: photo || undefined } : g)) });
+  // a photo that would leave too little room for the saves after it is refused like a full storage
+  if (photo && JSON.stringify(apply(state)).length > PHOTO_ROOM) return false;
+  return set(apply, true);
+}
+
+export interface BreakResult {
+  goalId: string;
+  name: string;
+  /** the amount that was hidden inside */
+  total: number;
+  drops: number;
+  /** days from the day it was made to the day it was opened (at least 1) */
+  days: number;
+  /** broken before its opening day */
+  early: boolean;
+}
+
+/**
+ * Opens a sealed alkansya (on its day, or early after the two confirmations on its page): its
+ * amount becomes visible everywhere and it turns into a finished goal whose target is what was
+ * inside. Returns what the reveal shows, or null when it is not a sealed alkansya.
+ */
+export function breakAlkansya(id: string): BreakResult | null {
+  const goal = state.goals.find((g) => g.id === id);
+  if (!goal || !goal.seal || !isSealed(goal)) return null;
+  const now = new Date();
+  const total = round2(goalSaved(id, state.txs));
+  const early = dayKey(now) < goal.seal.opensOn;
+  const result: BreakResult = {
+    goalId: id,
+    name: goal.name,
+    total,
+    drops: dropCount(id, state.txs),
+    days: Math.max(1, diffDays(startOfDay(now), startOfDay(goal.createdAt)) + 1),
+    early,
+  };
+  const at = now.toISOString();
+  const ok = set(
+    (s) =>
+      syncCompletion({
+        ...s,
+        goals: s.goals.map((g) => (g.id === id && g.seal ? { ...g, target: total, completedAt: at, seal: { ...g.seal, brokenAt: at, early } } : g)),
+      }),
+    true,
+  );
+  return ok ? result : null;
+}
+
+export function deleteGoal(id: string): boolean {
+  return set(
+    (s) => ({
+      ...s,
+      goals: s.goals.filter((g) => g.id !== id),
+      txs: s.txs.filter((t) => t.goalId !== id),
+      challenges: s.challenges.map((c) => (c.goalId === id ? { ...c, goalId: undefined } : c)),
+    }),
+    true,
+  );
 }
 
 export interface TxResult {
@@ -174,11 +311,18 @@ export interface TxResult {
   milestone?: number;
   completed: boolean;
   firstToday: boolean;
+  /** a drop into a sealed alkansya: `tx.amount` reads 0 and nothing may show the amount again */
+  sealed: boolean;
+  /** the pocket's number of drops (deposits) after this entry */
+  drops: number;
 }
 
 export function addTx(input: { goalId: string; amount: number; type: TxType; note?: string; date?: string; challengeId?: string }): TxResult | null {
   const goal = state.goals.find((g) => g.id === input.goalId);
   if (!goal || !(input.amount > 0)) return null;
+  // a sealed alkansya cannot be withdrawn from (only broken), and a broken one takes no new drops
+  if (input.type === 'withdraw' && isSealed(goal)) return null;
+  if (input.type === 'deposit' && isBroken(goal)) return null;
   const before = goalStats(goal, state.txs);
   const todayK = dayKey();
   const firstToday = input.type === 'deposit' && !state.txs.some((t) => t.type === 'deposit' && !t.initial && dayKey(t.date) === todayK);
@@ -192,25 +336,32 @@ export function addTx(input: { goalId: string; amount: number; type: TxType; not
     challengeId: input.challengeId,
   };
   if (tx.amount <= 0) return null;
-  set((s) => syncCompletion({ ...s, txs: [...s.txs, tx] }));
+  // not stored (storage full) = not saved: nothing changes and the app says so
+  if (!set((s) => syncCompletion({ ...s, txs: [...s.txs, tx] }), true)) return null;
   const after = goalStats(goal, state.txs);
   const milestone = [25, 50, 75, 100].filter((m) => before.pct < m && after.pct >= m).pop();
-  return { tx, goal, beforePct: before.pct, afterPct: after.pct, milestone, completed: !before.done && after.done, firstToday: firstToday && dayKey(tx.date) === todayK };
+  const drops = dropCount(goal.id, state.txs);
+  if (isSealed(goal))
+    return { tx: { ...tx, amount: 0, sealed: true }, goal, beforePct: 0, afterPct: 0, completed: false, firstToday: firstToday && dayKey(tx.date) === todayK, sealed: true, drops };
+  return { tx, goal, beforePct: before.pct, afterPct: after.pct, milestone, completed: !before.done && after.done, firstToday: firstToday && dayKey(tx.date) === todayK, sealed: false, drops };
 }
 
-export function deleteTx(id: string) {
-  set((s) => ({
-    ...s,
-    txs: s.txs.filter((t) => t.id !== id),
-    challenges: s.challenges.map((c) => {
-      const entry = Object.entries(c.done).find(([, tx]) => tx === id);
-      if (!entry) return c;
-      const done = { ...c.done };
-      delete done[Number(entry[0])];
-      return { ...c, done };
-    }),
-  }));
-  set((s) => syncCompletion(s));
+export function deleteTx(id: string): boolean {
+  return set(
+    (s) =>
+      syncCompletion({
+        ...s,
+        txs: s.txs.filter((t) => t.id !== id),
+        challenges: s.challenges.map((c) => {
+          const entry = Object.entries(c.done).find(([, tx]) => tx === id);
+          if (!entry) return c;
+          const done = { ...c.done };
+          delete done[Number(entry[0])];
+          return { ...c, done };
+        }),
+      }),
+    true,
+  );
 }
 
 export function toggleNoSpend(key: string) {
@@ -235,16 +386,18 @@ export function toggleChallengeCell(id: string, i: number): { checked: boolean; 
     const txId = c.done[i];
     const done = { ...c.done };
     delete done[i];
-    set((s) => syncCompletion({ ...s, txs: txId ? s.txs.filter((t) => t.id !== txId) : s.txs, challenges: s.challenges.map((x) => (x.id === id ? { ...x, done } : x)) }));
-    return { checked: false, result: null };
+    const ok = set((s) => syncCompletion({ ...s, txs: txId ? s.txs.filter((t) => t.id !== txId) : s.txs, challenges: s.challenges.map((x) => (x.id === id ? { ...x, done } : x)) }), true);
+    return { checked: !ok, result: null };
   }
   let result: TxResult | null = null;
   if (c.goalId && state.goals.some((g) => g.id === c.goalId)) {
     result = addTx({ goalId: c.goalId, amount: cellAmount(c, i), type: 'deposit', note: t(c.kind === 'weekly' ? 'challenge.weekN' : 'challenge.dayN', { n: i + 1 }) + ` · ${c.title}`, challengeId: c.id });
+    // the money could not be stored: the cell stays unchecked
+    if (!result) return { checked: false, result: null };
   }
   const txId = result?.tx.id ?? '';
-  set((s) => ({ ...s, challenges: s.challenges.map((x) => (x.id === id ? { ...x, done: { ...x.done, [i]: txId } } : x)) }));
-  return { checked: true, result };
+  const ok = set((s) => ({ ...s, challenges: s.challenges.map((x) => (x.id === id ? { ...x, done: { ...x.done, [i]: txId } } : x)) }), true);
+  return { checked: ok, result };
 }
 
 export function updateSettings(patch: Partial<Settings>) {
@@ -278,19 +431,33 @@ export function clearChat() {
   set((s) => ({ ...s, chat: [] }));
 }
 
+/**
+ * After a drop into a sealed alkansya: rewrites these chat messages and their chips with `blank` (the coach blanks
+ * the drop's amount) and clears the amount kept on their action.
+ */
+export function maskChatAmounts(ids: string[], blank: (text: string) => string) {
+  set((s) => ({
+    ...s,
+    chat: s.chat.map((m) => (ids.includes(m.id) ? { ...m, text: blank(m.text), chips: m.chips?.map(blank), action: m.action && { ...m.action, amount: 0 } } : m)),
+  }));
+}
+
 export function exportBackup(): string {
   return JSON.stringify({ app: 'IPON', exportedAt: new Date().toISOString(), data: state }, null, 2);
 }
 
-export function importBackup(json: string): boolean {
+/** Restores a backup: 'ok', 'bad' (not an IPON backup) or 'full' (storage refused it; nothing changed). */
+export function importBackup(json: string): 'ok' | 'bad' | 'full' {
   try {
     const parsed = JSON.parse(json);
     const data = (parsed.data ?? parsed) as AppState;
-    if (!Array.isArray(data.goals) || !Array.isArray(data.txs)) return false;
-    commit({ ...initial(), ...data, settings: { ...defaultSettings, ...data.settings }, onboarded: true });
-    return true;
+    if (!Array.isArray(data.goals) || !Array.isArray(data.txs)) return 'bad';
+    // a backup from before goal photos and alkansyas simply has neither; strict, so a backup too big
+    // for storage leaves the current data as it was
+    const ok = commit({ ...initial(), ...data, goals: cleanGoals(data.goals), txs: cleanTxs(data.txs), settings: { ...defaultSettings, ...data.settings }, onboarded: true }, true);
+    return ok ? 'ok' : 'full';
   } catch {
-    return false;
+    return 'bad';
   }
 }
 
@@ -331,7 +498,9 @@ export function loadDemo(name = 'Juan') {
     mk('g_sav', t('fundTpl.savings'), '💰', '#6C47FF', 0, 75, null, 'fund', 2),
     mk('g_clo', t('fundTpl.clothes'), '👕', '#8B5CF6', 5000, 62, null, 'fund', 3),
   ];
-  const kept: Record<string, string> = { g_ef: 'bpi', g_lap: 'gcash', g_jp: 'gotyme', g_ph: 'maya', g_sav: 'bdo', g_clo: 'piggy' };
+  // a sealed alkansya, started seven weeks ago, that opens in four months
+  goals.push({ ...mk('g_alk', t('alk.demoName'), '💰', '#C2410C', 0, 49, null, 'goal', 2), seal: { opensOn: dayKey(addDays(today, 120)) } });
+  const kept: Record<string, string> = { g_ef: 'bpi', g_lap: 'gcash', g_jp: 'gotyme', g_ph: 'maya', g_sav: 'bdo', g_clo: 'piggy', g_alk: 'piggy' };
   for (const g of goals) g.where = kept[g.id];
   const txs: Tx[] = [
     { id: uid(), goalId: 'g_ef', amount: 30000, type: 'deposit', date: iso(addDays(today, -80), 9), initial: true },
@@ -348,6 +517,8 @@ export function loadDemo(name = 'Juan') {
       txs.push({ id: uid(), goalId: 'g_sav', amount: 2000, type: 'deposit', date: iso(day, 18, 5), note: t('demo.note.payday') });
       txs.push({ id: uid(), goalId: 'g_clo', amount: 800, type: 'deposit', date: iso(day, 18, 10) });
     }
+    // spare coins into the alkansya every few days
+    if (i <= 48 && i % 4 === 1) txs.push({ id: uid(), goalId: 'g_alk', amount: [20, 50, 35, 100, 25][i % 5], type: 'deposit', date: iso(day, 21, 10), note: t('demo.note.coins') });
     // missed days here and there, but a 12-day streak at the end
     if (i > 12 && r() < 0.22) continue;
     const n = r() < 0.3 ? 2 : 1;
@@ -382,7 +553,7 @@ export function loadDemo(name = 'Juan') {
     settings: { ...state.settings, monthlyExpenses: 18000, emergencyMonths: 6 },
   };
   // silently unlock what the demo has already earned
-  const pre = newlyUnlocked(s);
+  const pre = newlyUnlocked(mask(s));
   s.badges = Object.fromEntries(pre.map((b) => [b.id, new Date().toISOString()]));
   commit(syncCompletion(s));
 }

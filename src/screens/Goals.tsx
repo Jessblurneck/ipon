@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useApp, deleteTx, updateGoal } from '../lib/store';
-import { flowSeries, fundsOnly, goalStats, goalsOnly, roundUp, signed, totals } from '../lib/calc';
+import { flowSeries, fundsOnly, goalStats, goalsOnly, isBroken, isSealed, roundUp, signed, totals, type GoalStats } from '../lib/calc';
 import { money, pctLabel } from '../lib/format';
-import { fmtDate, humanDays, addDays, relDay, dayKey, monthShort } from '../lib/dates';
+import { fmtDate, humanDays, addDays, addMonths, relDay, dayKey, monthShort } from '../lib/dates';
 import { t, tn, type Key } from '../lib/i18n';
 import { openSheet, confirmDialog, toast, back, push, setSavingsView, useUI, type SavingsView } from '../lib/ui';
 import { Bar, Button, PageHeader, IconButton, Segmented, cx, tap } from '../components/ui';
-import { GoalRow, TxRow } from '../components/GoalBits';
+import { GoalPhoto, GoalRow, SealedNote, TxRow, finishLabel, sealedLabel } from '../components/GoalBits';
+import { AlkansyaJar } from '../components/Alkansya';
+import { AlkansyaDetail } from './Alkansya';
 import { DeckWalletCard, MASK, cardData } from '../components/WalletCard';
 import { SwipeDeck } from '../components/SwipeDeck';
 import { Sheet } from '../components/Sheet';
@@ -28,6 +30,8 @@ const openPocket = (g: Goal) => {
   push(g.kind === 'goal' ? { name: 'goal', id: g.id } : { name: 'fund', id: g.id });
 };
 const editPocket = (g: Goal) => openSheet(g.kind === 'goal' ? { name: 'goal', id: g.id } : { name: 'fund', id: g.id });
+/** A pocket's balance as shown: "Sealed · 2 drops" for a sealed alkansya, else the amount (or the mask). */
+const balanceText = (st: GoalStats, cash: (n: number) => string) => (st.sealed ? sealedLabel(st) : cash(st.saved));
 /** The pocket's name and, when it has one, the provider it is kept in (for screen readers). */
 const pocketLabel = (g: Goal, amount: string) => {
   const place = placeById(g.where);
@@ -73,7 +77,10 @@ export function Savings() {
   const archived = s.goals.filter((g) => g.archived);
   const cash = (n: number) => (masked ? MASK : money(n));
   const poolTotal = view === 'all' ? tot.total : pool.reduce((a, x) => a + x.st.saved, 0);
-  const split = GROUPS.map((gr) => ({ gr, sum: pool.filter((x) => groupOf(x.g) === gr).reduce((a, x) => a + Math.max(0, x.st.saved), 0), n: pool.filter((x) => groupOf(x.g) === gr).length })).filter((x) => x.n > 0);
+  // sealed alkansyas are never in these sums: the card says how many it leaves out
+  const sealedIn = pool.filter((x) => x.st.sealed && !x.g.archived).length;
+  const counted = pool.filter((x) => !x.st.sealed);
+  const split = GROUPS.map((gr) => ({ gr, sum: counted.filter((x) => groupOf(x.g) === gr).reduce((a, x) => a + Math.max(0, x.st.saved), 0), n: counted.filter((x) => groupOf(x.g) === gr).length })).filter((x) => x.n > 0);
   const splitSum = split.reduce((a, x) => a + x.sum, 0);
   const share = (n: number) => (splitSum > 0 ? pctLabel((Math.max(0, n) / splitSum) * 100) : '');
   // saved / target across open goals (each capped at its own target)
@@ -159,6 +166,7 @@ export function Savings() {
             <TotalMoney text={cash(poolTotal)} className="mt-1.5" />
           )}
           <MonthChange net={monthNet} masked={masked} />
+          <SealedNote n={sealedIn} className="wallet-total-soft relative mt-1" />
 
           <div className="relative mt-auto pt-4">
             {view === 'goals' ? (
@@ -235,7 +243,7 @@ export function Savings() {
               items={stack}
               getKey={(x) => x.g.id}
               label={listTitle}
-              describe={(x) => pocketLabel(x.g, cash(x.st.saved))}
+              describe={(x) => pocketLabel(x.g, balanceText(x.st, cash))}
               cardHeight={164}
               peek={12}
               stackUp
@@ -247,7 +255,7 @@ export function Savings() {
               onIndexChange={setDeckIdx}
               renderCard={({ g, st }) => (
                 // cards behind the top one are inert, so only the top card's tap and buttons respond
-                <DeckWalletCard data={cardData(g, st)} label={pocketLabel(g, cash(st.saved))} masked={masked} onClick={() => openPocket(g)} onAdd={() => openSheet({ name: 'save', goalId: g.id })} onMenu={() => editPocket(g)} />
+                <DeckWalletCard data={cardData(g, st)} label={pocketLabel(g, balanceText(st, cash))} masked={masked} onClick={() => openPocket(g)} onAdd={() => openSheet({ name: 'save', goalId: g.id })} onMenu={() => editPocket(g)} />
               )}
             />
           ) : (
@@ -336,8 +344,8 @@ export function Savings() {
             <PocketRow
               key={g.id}
               g={g}
-              sub={share(st.saved)}
-              amount={cash(st.saved)}
+              sub={st.sealed ? undefined : share(st.saved)}
+              amount={balanceText(st, cash)}
               current={i === deckIdx}
               onClick={() => {
                 tap();
@@ -480,14 +488,14 @@ export function HistoryList({ txs, showGoal = false }: { txs: Tx[]; showGoal?: b
 
 async function removeTx(tx: Tx) {
   const ok = await confirmDialog({
-    title: t('history.deleteTitle'),
-    message: t(tx.type === 'deposit' ? 'history.deleteIn' : 'history.deleteOut', { amount: money(tx.amount) }),
+    // a drop into a sealed alkansya: its amount is not shown here either
+    title: t(tx.sealed ? 'alk.deleteDropTitle' : 'history.deleteTitle'),
+    message: tx.sealed ? t('alk.deleteDrop') : t(tx.type === 'deposit' ? 'history.deleteIn' : 'history.deleteOut', { amount: money(tx.amount) }),
     confirm: t('common.delete'),
     danger: true,
   });
   if (ok) {
-    deleteTx(tx.id);
-    toast({ text: t('history.deleted') });
+    if (deleteTx(tx.id)) toast({ text: t('history.deleted') });
   }
 }
 
@@ -548,6 +556,20 @@ export function KeptIn({ goal }: { goal: Goal }) {
   );
 }
 
+/** A broken alkansya's bar: "Take out" (outline) and "Start a new alkansya" (black). */
+function BrokenBar({ goal, saved }: { goal: Goal; saved: number }) {
+  return (
+    <div className="sticky bottom-0 z-10 grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2.5 border-t border-border bg-background px-5 pt-3 pb-[max(20px,env(safe-area-inset-bottom))]">
+      <Button size="lg" variant="outline" disabled={saved <= 0} onClick={() => openSheet({ name: 'save', goalId: goal.id, kind: 'withdraw' })}>
+        {t('fund.takeOut')}
+      </Button>
+      <Button size="lg" onClick={() => (tap('medium'), openSheet({ name: 'goal', preset: { seal: { opensOn: dayKey(addMonths(new Date(), 6)) } } }))}>
+        {t('alk.startNew')}
+      </Button>
+    </div>
+  );
+}
+
 export function GoalDetail({ id }: { id: string }) {
   const s = useApp();
   const goal = s.goals.find((g) => g.id === id);
@@ -557,6 +579,9 @@ export function GoalDetail({ id }: { id: string }) {
   const suggested = st?.daily ?? (st?.pace ? Math.round(st.pace) : 100);
   const [whatIf, setWhatIf] = useState<number | null>(null);
   if (!goal || !st) return <PageHeader title={t('goal.title')} />;
+  // a sealed alkansya has its own page: no amount anywhere on it
+  if (isSealed(goal)) return <AlkansyaDetail goal={goal} />;
+  const broken = isBroken(goal);
 
   const perDay = whatIf ?? Math.max(10, Math.round(suggested / 10) * 10);
   const maxSlider = Math.max(500, Math.ceil((suggested * 3) / 100) * 100);
@@ -574,22 +599,37 @@ export function GoalDetail({ id }: { id: string }) {
 
   return (
     <div className="flex min-h-full flex-col">
-      <PageHeader title={t('goal.title')} muted right={<IconButton icon="edit" label={t('goal.edit')} onClick={() => openSheet({ name: 'goal', id: goal.id })} />} />
+      <PageHeader title={t(broken ? 'alk.title' : 'goal.title')} muted right={<IconButton icon="edit" label={t(broken ? 'alk.edit' : 'goal.edit')} onClick={() => openSheet({ name: 'goal', id: goal.id })} />} />
       <div className="flex flex-1 flex-col gap-6 px-5 pt-1 pb-6">
         {/* ── name, saved of target, progress ── */}
         <section className="flex flex-col gap-1.5">
+          {/* the goal's photo: blurred at the start, sharper with every peso, clear at 100% */}
+          {goal.photo && !broken && (
+            <div className="relative mb-3">
+              <GoalPhoto src={goal.photo} pct={st.pct} blur={22} className="h-[188px] w-full rounded-[24px]" alt={t('photo.alt', { name: goal.name })} />
+              <span className="num absolute bottom-3 left-3 inline-flex h-7 items-center gap-1.5 rounded-full bg-black/55 px-3 text-[12px] font-semibold text-white">
+                <Icon name="camera" size={13} stroke={2.2} />
+                {st.pct >= 100 ? t('photo.revealed') : t('photo.reveal', { pct: pctLabel(st.pct) })}
+              </span>
+            </div>
+          )}
+          {broken && <AlkansyaJar size={96} state="broken" className="-mb-1 -ml-2 self-start" />}
           <h1 className="text-[26px] leading-8">
             <EmojiText text={goal.name} />
           </h1>
           <KeptIn goal={goal} />
           <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
             <span className="money-xl">{money(st.saved)}</span>
-            <span className="num text-[15px] text-muted-foreground">{t('common.of', { amount: money(goal.target) })}</span>
+            {broken ? (
+              <span className="text-[15px] text-muted-foreground">{tn('alk.drops', st.drops)}</span>
+            ) : (
+              <span className="num text-[15px] text-muted-foreground">{t('common.of', { amount: money(goal.target) })}</span>
+            )}
           </div>
           <Bar pct={st.pct} height={8} className="mt-2.5" label={t('wallet.saved', { pct: pctLabel(st.pct) })} />
           <div className="mt-1 flex justify-between gap-3 text-[13px] text-muted-foreground">
-            <span className="num">{t('wallet.saved', { pct: pctLabel(st.pct) })}</span>
-            <span className="num">{st.done ? (goal.completedAt ? t('goal.completedOn', { date: fmtDate(goal.completedAt) }) : t('status.done')) : t('wallet.toGo', { amount: money(st.remaining) })}</span>
+            <span className="num">{broken ? t('alk.sealedOn', { date: fmtDate(goal.createdAt) }) : t('wallet.saved', { pct: pctLabel(st.pct) })}</span>
+            <span className="num">{broken ? finishLabel(goal, st) : st.done ? (goal.completedAt ? t('goal.completedOn', { date: fmtDate(goal.completedAt) }) : t('status.done')) : t('wallet.toGo', { amount: money(st.remaining) })}</span>
           </div>
         </section>
 
@@ -696,7 +736,7 @@ export function GoalDetail({ id }: { id: string }) {
         </Button>
       </div>
 
-      <PocketBar goal={goal} saved={st.saved} amount={st.done ? undefined : st.daily ?? undefined} />
+      {broken ? <BrokenBar goal={goal} saved={st.saved} /> : <PocketBar goal={goal} saved={st.saved} amount={st.done ? undefined : st.daily ?? undefined} />}
     </div>
   );
 }

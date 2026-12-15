@@ -255,6 +255,18 @@
   line-height: 16px;
   font-weight: 600;
   color: rgb(255 255 255 / 0.72);
+  /* one line always (the IPON mark sits just above): a note after the label gives way first */
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+}
+/* "· +1 sealed" after the total's label: shrinks to an ellipsis on a narrow phone, never wraps */
+.pocket-total-note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
 }
 .pocket-total-fig {
   max-width: 100%;
