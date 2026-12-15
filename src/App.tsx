@@ -22,6 +22,7 @@ import { QuickSaveSheet } from './screens/QuickSave';
 import { GoalEditorSheet } from './screens/GoalEditor';
 import { StatSheet } from './screens/StatSheet';
 import { Stats } from './screens/Stats';
+import { Debts, DebtSheets } from './screens/Debts';
 
 const THEME_COLOR = { light: '#F5F5F7', dark: '#0B0B0C' };
 
@@ -57,6 +58,8 @@ function Page({ route }: { route: Route }) {
       return <Profile />;
     case 'stats':
       return <Stats />;
+    case 'debts':
+      return <Debts />;
   }
 }
 
@@ -149,6 +152,7 @@ export default function App() {
           <DaySheet />
           <StatSheet />
           <ChallengeSheet />
+          <DebtSheets />
           <CelebrationOverlay />
           <AlkansyaReveal />
           <ConfirmDialog />

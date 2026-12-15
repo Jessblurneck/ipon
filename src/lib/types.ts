@@ -94,6 +94,41 @@ export interface ChatMsg {
   resolved?: 'done' | 'cancelled';
 }
 
+/** owedToMe = pautang (someone owes the user) · iOwe = utang (the user owes someone) */
+export type DebtDir = 'owedToMe' | 'iOwe';
+
+export interface DebtPayment {
+  id: string;
+  amount: number; // always positive
+  date: string; // ISO datetime
+  /** a repayment the user put into a goal: that goal, and the deposit it made there */
+  goalId?: string;
+  txId?: string;
+}
+
+/**
+ * One entry in the Utang & Pautang list. It is kept apart from the goals: money owed to the user is
+ * not savings and money the user owes is not taken off them. Only a repayment put into a goal
+ * becomes a real deposit (a normal Tx on that goal).
+ */
+export interface Debt {
+  id: string;
+  /** the other person's name, as typed */
+  person: string;
+  dir: DebtDir;
+  amount: number;
+  /** what it was for */
+  note?: string;
+  /** yyyy-mm-dd */
+  startedOn: string;
+  /** yyyy-mm-dd, optional */
+  dueOn?: string;
+  payments: DebtPayment[];
+  /** set when the payments reach the amount */
+  settledAt?: string;
+  createdAt: string;
+}
+
 export interface AppState {
   v: 1;
   onboarded: boolean;
@@ -108,4 +143,6 @@ export interface AppState {
   noSpend: string[];
   badges: Record<string, string>;
   chat: ChatMsg[];
+  /** Utang & Pautang (added after 1.x: data saved before it has none, and loads with an empty list) */
+  debts: Debt[];
 }

@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react';
-import type { AppState, Challenge, ChatMsg, Goal, Settings, Tx, TxType } from './types';
+import type { AppState, Challenge, ChatMsg, Debt, DebtDir, DebtPayment, Goal, Settings, Tx, TxType } from './types';
 import { dropCount, goalSaved, goalStats, isBroken, isSealed } from './calc';
 import { newlyUnlocked, type Badge } from './achievements';
 import { round2, setCurrency, uid } from './format';
 import { addDays, dayKey, diffDays, startOfDay } from './dates';
 import { setLang, t } from './i18n';
+import { debtLeft } from './debts';
 
 const KEY = 'ipon:v1';
 
@@ -35,6 +36,7 @@ function initial(): AppState {
     noSpend: [],
     badges: {},
     chat: [],
+    debts: [],
   };
 }
 
@@ -62,6 +64,67 @@ function cleanTxs(txs: Tx[]): Tx[] {
   });
 }
 
+export const DEBT_NAME_MAX = 40;
+export const DEBT_NOTE_MAX = 60;
+const isPos = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
+const isIso = (d: unknown): d is string => typeof d === 'string' && !Number.isNaN(Date.parse(d));
+const isDayKey = (d: unknown): d is string => typeof d === 'string' && DAY_KEY_RE.test(d);
+
+/** Keeps `settledAt` in step with the payments: set once they reach the amount, cleared if not. */
+function syncDebt(d: Debt): Debt {
+  const settled = debtLeft(d) <= 0.004;
+  if (settled && !d.settledAt) return { ...d, settledAt: new Date().toISOString() };
+  if (!settled && d.settledAt) {
+    const { settledAt: _drop, ...rest } = d;
+    return rest;
+  }
+  return d;
+}
+
+/**
+ * The Utang & Pautang list, checked on load and on restore: data saved before it existed has no
+ * list (an empty one then), and an entry or payment that is not well formed is left out rather
+ * than breaking the app. Names and notes are plain text, trimmed to their limits.
+ */
+function cleanDebts(debts: unknown): Debt[] {
+  if (!Array.isArray(debts)) return [];
+  const out: Debt[] = [];
+  const seen = new Set<string>();
+  for (const raw of debts) {
+    if (!raw || typeof raw !== 'object') continue;
+    const x = raw as Partial<Debt>;
+    if (typeof x.id !== 'string' || !x.id || seen.has(x.id)) continue;
+    if (typeof x.person !== 'string' || !x.person.trim() || (x.dir !== 'owedToMe' && x.dir !== 'iOwe') || !isPos(x.amount)) continue;
+    seen.add(x.id);
+    const createdAt = isIso(x.createdAt) ? x.createdAt : new Date().toISOString();
+    const payments: DebtPayment[] = (Array.isArray(x.payments) ? x.payments : [])
+      .filter((p): p is DebtPayment => !!p && typeof p === 'object' && typeof p.id === 'string' && isPos(p.amount) && isIso(p.date))
+      .map((p) => ({
+        id: p.id,
+        amount: round2(p.amount),
+        date: p.date,
+        ...(typeof p.goalId === 'string' && p.goalId ? { goalId: p.goalId } : {}),
+        ...(typeof p.txId === 'string' && p.txId ? { txId: p.txId } : {}),
+      }));
+    const note = typeof x.note === 'string' ? x.note.trim().slice(0, DEBT_NOTE_MAX) : '';
+    out.push(
+      syncDebt({
+        id: x.id,
+        person: x.person.trim().slice(0, DEBT_NAME_MAX),
+        dir: x.dir,
+        amount: round2(x.amount),
+        ...(note ? { note } : {}),
+        startedOn: isDayKey(x.startedOn) ? x.startedOn : dayKey(createdAt),
+        ...(isDayKey(x.dueOn) ? { dueOn: x.dueOn } : {}),
+        payments,
+        ...(isIso(x.settledAt) ? { settledAt: x.settledAt } : {}),
+        createdAt,
+      }),
+    );
+  }
+  return out;
+}
+
 function load(): AppState {
   try {
     const raw = localStorage.getItem(KEY);
@@ -74,6 +137,7 @@ function load(): AppState {
         ...p,
         goals: cleanGoals(p.goals ?? []),
         txs: cleanTxs(p.txs ?? []),
+        debts: cleanDebts(p.debts),
         chat,
         settings: { ...defaultSettings, ...p.settings, reminder: { ...defaultSettings.reminder, ...p.settings?.reminder } },
       };
@@ -317,7 +381,11 @@ export interface TxResult {
   drops: number;
 }
 
-export function addTx(input: { goalId: string; amount: number; type: TxType; note?: string; date?: string; challengeId?: string }): TxResult | null {
+type TxInput = { goalId: string; amount: number; type: TxType; note?: string; date?: string; challengeId?: string };
+type PreparedTx = { tx: Tx; goal: Goal; before: ReturnType<typeof goalStats>; firstToday: boolean; todayK: string };
+
+/** Checks an entry against the current state and builds it, without storing anything. */
+function prepareTx(input: TxInput): PreparedTx | null {
   const goal = state.goals.find((g) => g.id === input.goalId);
   if (!goal || !(input.amount > 0)) return null;
   // a sealed alkansya cannot be withdrawn from (only broken), and a broken one takes no new drops
@@ -336,8 +404,19 @@ export function addTx(input: { goalId: string; amount: number; type: TxType; not
     challengeId: input.challengeId,
   };
   if (tx.amount <= 0) return null;
+  return { tx, goal, before, firstToday, todayK };
+}
+
+export function addTx(input: TxInput): TxResult | null {
+  const p = prepareTx(input);
+  if (!p) return null;
   // not stored (storage full) = not saved: nothing changes and the app says so
-  if (!set((s) => syncCompletion({ ...s, txs: [...s.txs, tx] }), true)) return null;
+  if (!set((s) => syncCompletion({ ...s, txs: [...s.txs, p.tx] }), true)) return null;
+  return txResult(p);
+}
+
+/** What a stored entry did, read from the state after it was stored. */
+function txResult({ tx, goal, before, firstToday, todayK }: PreparedTx): TxResult {
   const after = goalStats(goal, state.txs);
   const milestone = [25, 50, 75, 100].filter((m) => before.pct < m && after.pct >= m).pop();
   const drops = dropCount(goal.id, state.txs);
@@ -362,6 +441,107 @@ export function deleteTx(id: string): boolean {
       }),
     true,
   );
+}
+
+// ───────────────────────── Utang & Pautang ─────────────────────────
+
+export interface NewDebt {
+  person: string;
+  dir: DebtDir;
+  amount: number;
+  note?: string;
+  /** yyyy-mm-dd */
+  startedOn: string;
+  /** yyyy-mm-dd */
+  dueOn?: string;
+}
+
+function debtFields(d: NewDebt) {
+  const note = d.note?.trim().slice(0, DEBT_NOTE_MAX);
+  return {
+    person: d.person.trim().slice(0, DEBT_NAME_MAX),
+    dir: d.dir,
+    amount: round2(d.amount),
+    note: note || undefined,
+    startedOn: isDayKey(d.startedOn) ? d.startedOn : dayKey(),
+    dueOn: isDayKey(d.dueOn) ? d.dueOn : undefined,
+  };
+}
+
+/** Adds an entry. Returns null when it is not valid or could not be stored (storage full). */
+export function addDebt(d: NewDebt): Debt | null {
+  const f = debtFields(d);
+  if (!f.person || !(f.amount > 0)) return null;
+  const debt: Debt = { id: uid(), ...f, payments: [], createdAt: new Date().toISOString() };
+  return set((s) => ({ ...s, debts: [...s.debts, debt] }), true) ? debt : null;
+}
+
+/** Edits an entry (its payments stay). False when not valid or not stored; nothing changes then. */
+export function updateDebt(id: string, d: NewDebt): boolean {
+  const cur = state.debts.find((x) => x.id === id);
+  const f = debtFields(d);
+  if (!cur || !f.person || !(f.amount > 0)) return false;
+  // once there are payments the direction stays (a repayment put into a goal only fits "they owe me")
+  const next = syncDebt({ ...cur, ...f, dir: cur.payments.length ? cur.dir : f.dir });
+  return set((s) => ({ ...s, debts: s.debts.map((x) => (x.id === id ? next : x)) }), true);
+}
+
+/** Deletes an entry. A repayment already put into a goal stays there: that money is real. */
+export function deleteDebt(id: string): boolean {
+  return set((s) => ({ ...s, debts: s.debts.filter((x) => x.id !== id) }), true);
+}
+
+export interface DebtPayResult {
+  debt: Debt;
+  /** this payment settled the entry */
+  settled: boolean;
+  /** the deposit made when the repayment was put into a goal */
+  tx: TxResult | null;
+}
+
+/**
+ * Why a payment was not recorded: `goal` (the goal is gone, archived, broken, or a sealed alkansya,
+ * whose drops must never be shown again, as the ledger would), `invalid` (no such open entry, a
+ * date before it started, or nothing to pay) or `full` (storage refused it; the app has said so).
+ */
+export type DebtPayError = { error: 'goal' | 'invalid' | 'full' };
+
+/**
+ * Records a payment on an entry (at most what is left). With `goalId` (only on an entry someone
+ * owes the user) the same money also goes into that goal as a normal deposit. The payment and the
+ * deposit are stored in one save, so both happen or neither does (nothing changes on any error).
+ */
+export function addDebtPayment(id: string, input: { amount: number; date?: string; goalId?: string; note?: string }): DebtPayResult | DebtPayError {
+  const debt = state.debts.find((x) => x.id === id);
+  if (!debt || debt.settledAt) return { error: 'invalid' };
+  const amount = round2(Math.min(input.amount, debtLeft(debt)));
+  if (!(amount > 0)) return { error: 'invalid' };
+  const date = input.date ?? new Date().toISOString();
+  if (dayKey(date) < debt.startedOn) return { error: 'invalid' };
+  let prep: PreparedTx | null = null;
+  if (input.goalId) {
+    const goal = state.goals.find((g) => g.id === input.goalId);
+    if (debt.dir !== 'owedToMe' || !goal || goal.archived || isSealed(goal) || isBroken(goal)) return { error: 'goal' };
+    prep = prepareTx({ goalId: input.goalId, amount, type: 'deposit', note: input.note, date });
+    if (!prep) return { error: 'goal' };
+  }
+  const pay: DebtPayment = { id: uid(), amount, date, ...(prep ? { goalId: prep.goal.id, txId: prep.tx.id } : {}) };
+  const next = syncDebt({ ...debt, payments: [...debt.payments, pay] });
+  const deposit = prep?.tx;
+  const ok = set((s) => {
+    const withDebt = { ...s, debts: s.debts.map((x) => (x.id === id ? next : x)) };
+    return deposit ? syncCompletion({ ...withDebt, txs: [...withDebt.txs, deposit] }) : withDebt;
+  }, true);
+  if (!ok) return { error: 'full' };
+  return { debt: next, settled: !!next.settledAt, tx: prep ? txResult(prep) : null };
+}
+
+/** Removes one payment from an entry. A deposit it made in a goal stays (remove it there if needed). */
+export function deleteDebtPayment(id: string, paymentId: string): boolean {
+  const debt = state.debts.find((x) => x.id === id);
+  if (!debt) return false;
+  const next = syncDebt({ ...debt, payments: debt.payments.filter((p) => p.id !== paymentId) });
+  return set((s) => ({ ...s, debts: s.debts.map((x) => (x.id === id ? next : x)) }), true);
 }
 
 export function toggleNoSpend(key: string) {
@@ -454,7 +634,7 @@ export function importBackup(json: string): 'ok' | 'bad' | 'full' {
     if (!Array.isArray(data.goals) || !Array.isArray(data.txs)) return 'bad';
     // a backup from before goal photos and alkansyas simply has neither; strict, so a backup too big
     // for storage leaves the current data as it was
-    const ok = commit({ ...initial(), ...data, goals: cleanGoals(data.goals), txs: cleanTxs(data.txs), settings: { ...defaultSettings, ...data.settings }, onboarded: true }, true);
+    const ok = commit({ ...initial(), ...data, goals: cleanGoals(data.goals), txs: cleanTxs(data.txs), debts: cleanDebts(data.debts), settings: { ...defaultSettings, ...data.settings }, onboarded: true }, true);
     return ok ? 'ok' : 'full';
   } catch {
     return 'bad';

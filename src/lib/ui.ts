@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { Goal, TxType } from './types';
+import type { DebtDir, Goal, TxType } from './types';
 import type { Badge } from './achievements';
 import type { IconName } from '../components/Icon';
 import { uid } from './format';
@@ -14,7 +14,8 @@ export type Route =
   | { name: 'history' }
   | { name: 'challenges' }
   | { name: 'profile' }
-  | { name: 'stats' };
+  | { name: 'stats' }
+  | { name: 'debts' };
 
 export type Sheet =
   | { name: 'save'; goalId?: string; amount?: number; kind?: TxType; date?: string }
@@ -22,7 +23,12 @@ export type Sheet =
   | { name: 'fund'; id?: string; preset?: string }
   | { name: 'day'; key: string }
   | { name: 'challenge'; template: 'weekly' | 'daily' | 'custom' }
-  | { name: 'stat'; kind: StatKind };
+  | { name: 'stat'; kind: StatKind }
+  /** Utang & Pautang: add or edit an entry, see one, record a payment, write a reminder */
+  | { name: 'debtEdit'; id?: string; dir?: DebtDir }
+  | { name: 'debtView'; id: string }
+  | { name: 'debtPay'; id: string }
+  | { name: 'debtRemind'; id: string };
 
 export type StatKind = 'total' | 'month' | 'streak' | 'week';
 

@@ -34,6 +34,7 @@ import { EmojiIcon, EmojiText } from "../components/EmojiIcon";
 import { WalletPocket } from "../components/WalletPocket";
 import { ScreenCheck, useScreenCheckTrigger } from "../components/ScreenCheck";
 import { isSplashShowing } from "../components/Splash";
+import { DebtHomeCard } from "./Debts";
 
 const reducedMotion = () =>
   typeof window !== "undefined" &&
@@ -440,6 +441,9 @@ export function Home() {
           </section>
         )}
       </div>
+
+      {/* ══ Utang & Pautang: only while there are open entries ══ */}
+      <DebtHomeCard />
 
       {/* ══ goals: one card of rows, each with its colour tile, what is left and a honey ring ══ */}
       <section className="mt-7">

@@ -269,6 +269,7 @@ export function Track() {
               ['calc', 'home.action.calc', () => push({ name: 'calculator' })],
               ['flag', 'chal.title', () => push({ name: 'challenges' })],
               ['chart', 'stats.title', () => push({ name: 'stats' })],
+              ['swap', 'debt.title', () => push({ name: 'debts' })],
             ] as const
           ).map(([icon, label, go]) => (
             <button

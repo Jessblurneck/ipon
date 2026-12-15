@@ -15,6 +15,7 @@ import { addDays, fmtDate, humanDays, monthName } from './dates';
 import { money, pctLabel } from './format';
 import { levelOf } from './achievements';
 import { getLang, t, tn, type Key } from './i18n';
+import { debtLeft, dueLabel, ledger } from './debts';
 
 export interface CoachReply {
   text: string;
@@ -183,7 +184,11 @@ const NOTE_RE = /thank[- ]?you (note|message|card|letter)|\b(write|draft|gawan|g
 const INFLATION_RE = /inflation|implasyon|pagtaas ng (mga )?presyo|tumataas ang (mga )?presyo/;
 const INTEREST_RE = /(what is|what's|explain|how does|how do|ano ang|paano gumagana|ipaliwanag).*\b(interest|interes|tubo)\b|compound interest|simple interest|\bcompounding\b/;
 const BUDGET_RE = /50\/30\/20|\bbudget\b.*\b(salary|sweldo|suweldo|sahod|pay|income|allowance|baon|kita)\b|(how (do|should|can) i|help me|paano (ako )?mag-?) ?budget|badyet|pagba-?budget/;
-const DEBT_RE = /\b(utang|debts?|loans?|credit cards?|pautang|5-6|five-six|lending apps?|online lending|borrow\w*|mangutang|umutang|sangla|pawn\w*)\b/;
+// questions about the user's own Utang & Pautang list (answered from it), before the general debt advice
+const OWED_TO_ME_RE = /\bwho owes me\b|\bowes? me\b|\bowed to me\b|\butang sa (akin|aking|'?kin)\b|\bpautang ko\b|\bmga pautang ko\b/;
+const I_OWE_RE = /\bhow much do i owe\b|\bwho do i owe\b|\bwhat do i owe\b|\bmagkano (ang )?(mga )?utang ko\b|\bsino (ang )?(mga )?inutangan ko\b|\bano (ang )?(mga )?utang ko\b/;
+const HOW_TO_RE = /\b(paano|papaano|how (do|can|should|to|would)|what should|ano(ng)? (ang )?(dapat|gagawin))\b/;
+const DEBT_RE = /\b(utang|debts?|loans?|credit cards?|pautang|5-6|five-six|lending apps?|online lending|borrow\w*|mangutang|umutang|sangla|pawn\w*|owes?|owed|owing)\b/;
 const STUDY_RE = /\b(study|studying|exams?|quiz|board exam|mag-?aral|nag-?aaral|pag-?aaral|pagsusulit|reviewer)\b/;
 const HABIT_RE = /\b(habits?|ugali|gawi|procrastinat\w*|discipline|disiplina|routine)\b/;
 const NUM = '(-?\\d[\\d,]*(?:\\.\\d+)?)';
@@ -257,6 +262,14 @@ export function reply(input: string, s: AppState, now = new Date()): CoachReply 
   // a question naming one of the user's own goals (say, a goal called "Tuition", "Utang" or "MP2") is
   // about that goal, so the general topics below step aside and the savings answers handle it
   const namesGoal = goals.some((g) => g.name.trim().length >= 3 && lower.includes(g.name.trim().toLowerCase()));
+
+  // ── the user's own Utang & Pautang list: "who owes me?", "magkano ang utang ko?" ──
+  // only when there is a list to read, the message names no goal, and it is not a "how do I…"
+  // question (those keep the general debt advice below)
+  if (!namesGoal && s.debts.length && !HOW_TO_RE.test(lower)) {
+    if (OWED_TO_ME_RE.test(lower)) return ledgerReply('owedToMe');
+    if (I_OWE_RE.test(lower)) return ledgerReply('iOwe');
+  }
 
   // ── money offers and investing: never promise a return ──
   if (DOUBLE_RE.test(lower)) return { text: t('coach.double'), chips: [t('chip.risk'), t('chip.ef')] };
@@ -485,6 +498,24 @@ export function reply(input: string, s: AppState, now = new Date()): CoachReply 
 
   function help(): CoachReply {
     return { text: t('coach.help'), chips: starters(goals).slice(0, 4) };
+  }
+
+  /** who owes the user, or what the user owes, from the Utang & Pautang list on this phone */
+  function ledgerReply(dir: 'owedToMe' | 'iOwe'): CoachReply {
+    const l = ledger(s, now);
+    const list = dir === 'owedToMe' ? l.owedToMe : l.iOwe;
+    const other = dir === 'owedToMe' ? t('chip.whatIOwe') : t('chip.whoOwes');
+    if (!list.length) return { text: t(dir === 'owedToMe' ? 'coach.owedNone' : 'coach.oweNone'), chips: [other] };
+    const lines = list
+      .slice(0, 5)
+      .map((d) => {
+        const due = dueLabel(d, now);
+        return `• ${d.person}: **${money(debtLeft(d))}**${due ? ` · ${due}` : ''}`;
+      })
+      .join('\n');
+    const more = list.length > 5 ? `\n${t('coach.debtMore', { n: list.length - 5 })}` : '';
+    const total = money(dir === 'owedToMe' ? l.owedTotal : l.oweTotal);
+    return { text: t(dir === 'owedToMe' ? 'coach.owed' : 'coach.owe', { total, lines }) + more, chips: [other] };
   }
 }
 
